@@ -138,8 +138,12 @@ No ELF experimental, a combinação L1+L2+R1+R2+START+SELECT
 por configuração, se a leitura GS falhar ou a DMA estiver ocupada,
 o jogo é retomado; somente a opção SAIR DO JOGO, confirmada no menu,
 pode usar a rotina antiga de reset. Esta regra não altera o ELF padrão
-da Correção B. No ELF experimental o menu vem ativado por padrão
-quando a chave maizo_igr_menu está ausente, mas respeita OFF salvo.
+da Correção B. O MAIZO In-Game PRO é opt-in: a configuração ausente, instalações
+antigas sem consentimento explícito e a configuração recomendada resultam
+em OFF. A ativação requer aceite explícito no Setup Dash. A tela informa
+que o recurso pode travar jogos, causar tela preta ou impedir a inicialização.
+O usuário pode desativá-lo posteriormente em Configurações > Jogos.
+O ELF estável original continua sendo o caminho padrão quando a opção está OFF.
 
 O resolvedor do framebuffer também aceita os dois circuitos GS
 ativados apenas quando compartilham a MESMA imagem e diferem por no
