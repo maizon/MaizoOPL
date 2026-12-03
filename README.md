@@ -1,3 +1,82 @@
+<div align="center">
+
+# MAIZO SUPREME
+### Uma experiência moderna para o Open PS2 Loader
+**PlayStation 2 · USB · SMB · HDD · MX4SIO · iLink**
+
+Interface MAIZO, navegação unificada, personalização e ferramentas adicionais, preservando a base e os recursos do Open PS2 Loader.
+
+[Visão geral](#visao-geral) · [Instalação](#instalacao) · [Recursos](#recursos-maizo) · [Segurança](#seguranca-e-limitacoes) · [Créditos](CREDITS)
+
+![License](https://img.shields.io/badge/license-AFL--3.0-blue) ![Platform](https://img.shields.io/badge/platform-PlayStation%202-black) ![Status](https://img.shields.io/badge/status-pr%C3%A9--release%20experimental-orange)
+</div>
+
+> **Estado desta publicação:** preparação da linha MAIZO v1.0.0. Compilação automatizada não substitui testes em console real. MAIZO In-Game PRO permanece experimental, opcional e desativado por padrão. Consulte o [gate de release](docs/MAIZO_RELEASE_GATE.md).
+
+---
+
+## Visão geral
+
+MAIZO SUPREME é uma personalização do Open PS2 Loader (OPL), com foco em uma interface mais organizada, navegação por biblioteca e acesso integrado às configurações existentes do OPL. O projeto mantém os mecanismos de carregamento e compatibilidade da base original, acrescentando componentes MAIZO onde estão implementados.
+
+Este repositório contém código derivado do OPL e componentes adicionais. Consulte LICENSE, CREDITS e os avisos de cada biblioteca/asset para conhecer as licenças e atribuições aplicáveis.
+
+## Recursos MAIZO
+
+- **Dashboard unificado:** biblioteca com categorias e navegação entre plataformas/fontes disponíveis na build.
+- **Interface Supreme:** tema MAIZO, painéis, ícones, notificações e opções de apresentação.
+- **Biblioteca:** capas, favoritos, ordenação e filtros, conforme os recursos habilitados.
+- **Configurações integradas:** armazenamento, rede/SMB, vídeo/GSM, áudio, controles, PadEmu, compatibilidade, VMC e cheats, mantendo os backends OPL correspondentes.
+- **Controles:** integração e diagnósticos para os caminhos de controle incluídos na compilação.
+- **MAIZO In-Game PRO:** menu residente experimental, opt-in e desligado por padrão. Não é necessário para iniciar jogos e pode ser incompatível com determinados títulos.
+- **Documentação técnica:** rastreabilidade, estado das funcionalidades e critérios de validação em docs/.
+
+Os recursos disponíveis podem variar conforme as opções de compilação (por exemplo, PADEMU, IGS e módulos opcionais).
+
+## Instalação
+
+1. Baixe o ELF/artefato correspondente à build desejada na página de Releases ou nos artefatos do GitHub Actions.
+2. Faça uma cópia de segurança da configuração e dos arquivos atuais do OPL.
+3. Copie o ELF para o dispositivo de inicialização escolhido (cartão de memória, USB ou outro método compatível com seu setup).
+4. Inicie o ELF e configure os dispositivos de jogos em Configurações.
+5. Para SMB, configure endereço, compartilhamento e credenciais correspondentes no host e no OPL.
+
+> Use somente artefatos identificados pelo commit e pela variante corretos. Artefatos de Actions podem expirar e builds de branches de desenvolvimento não devem ser tratados como releases estáveis.
+
+## Estrutura de armazenamento
+
+O OPL usa diretórios como CD, DVD, CFG, ART, VMC, CHT, APPS, THM e LNG, conforme o dispositivo e o modo de carregamento. Para detalhes de formatos, limites e compatibilidade de USB/SMB/HDD, consulte o guia original do OPL preservado abaixo nesta documentação.
+
+## Segurança e limitações
+
+- **In-Game PRO fica desligado por padrão.** A ativação exige consentimento explícito no Setup Dash. O aviso informa que o recurso pode causar travamentos, tela preta ou impedir alguns jogos de iniciar.
+- Se um jogo apresentar incompatibilidade, mantenha o recurso desligado globalmente ou use a configuração de compatibilidade por jogo disponível no OPL.
+- A restauração gráfica não é universal: jogos podem usar estados GS, VIF/VU, DMA e MFIFO que não podem ser preservados com segurança em todos os cenários.
+- Compilação, testes host e validações de tamanho não provam funcionamento em hardware.
+- SMB, USB, controles, GSM, cheats, VMC e demais recursos precisam ser validados na combinação real de console, dispositivo e jogo.
+- Não há promessa de 100% de compatibilidade, taxa fixa de FPS ou ausência absoluta de travamentos.
+
+## Estado de desenvolvimento e release
+
+A matriz de rastreabilidade em [MAIZO SUPREME](docs/MAIZO_SUPREME_TRACEABILITY.md) descreve o que está ligado ao backend, o que tem somente validação de CI e o que ainda depende de testes físicos.
+
+O [gate de release](docs/MAIZO_RELEASE_GATE.md) exige CI para o SHA exato e evidências de testes em console real. Até que todos os critérios sejam comprovados, a versão deve ser tratada como **pré-release**, não como release estável certificada.
+
+## Créditos e licenças
+
+- Base do carregador: **Open PS2 Loader**, com autores e colaboradores listados em [CREDITS](CREDITS).
+- Técnicas de transferência gráfica para o menu experimental foram estudadas a partir de **RiptOPL / RIPPS2 / ORBIT**; consulte a documentação In-Game PRO. A menção não implica endosso nem que todo o código desses projetos esteja incorporado.
+- **PS2SDK** fornece ferramentas, headers e bibliotecas de desenvolvimento para PS2.
+- **Tabler Icons**: subconjunto de ícones, MIT; detalhes em assets/maizo/tabler/README.md.
+- **Xelu / Those Awesome Guys**: prompts de controle CC0; detalhes em assets/maizo/xelu/README.md.
+- Atribuição completa, avisos legais e licenças de componentes estão em [CREDITS](CREDITS) e [LICENSE](LICENSE).
+
+---
+
+## Documentação original do Open PS2 Loader
+
+Abaixo permanece a documentação upstream do OPL para preservar instruções detalhadas de uso, formatos de armazenamento, SMB, HDD, APPS, cheats, NBD e solução de problemas.
+
 # Open PS2 Loader
 
 ![logo](https://github.com/ps2homebrew/Open-PS2-Loader/blob/master/gfx/logo.png)

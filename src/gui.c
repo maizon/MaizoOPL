@@ -308,6 +308,8 @@ void guiShowAbout()
         {UI_BREAK},
         {UI_BUTTON, 7402, 1, 1, -1, 0, 0, {.label = {"MAIZON - MAIZO SUPREME", -1}}},
         {UI_BREAK},
+        {UI_BUTTON, 7403, 1, 1, -1, 0, 0, {.label = {"Projetos, bibliotecas e licencas", -1}}},
+        {UI_BREAK},
         {UI_OK, 0, 1, 1, -1, 0, 0, {.label = {NULL, _STR_OK}}},
         {UI_TERMINATOR}};
     struct UIItem maizon[] = {
@@ -322,6 +324,23 @@ void guiShowAbout()
         {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"YouTube.com/MaiconGameplays", -1}}},
         {UI_BREAK},
         {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"Base: Open PS2 Loader e seus colaboradores", -1}}},
+        {UI_BREAK},
+        {UI_OK, 0, 1, 1, -1, 0, 0, {.label = {NULL, _STR_OK}}},
+        {UI_TERMINATOR}};
+    struct UIItem ecosystem[] = {
+        {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"PROJETOS E BIBLIOTECAS", -1}}},
+        {UI_SPLITTER},
+        {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"Open PS2 Loader - projeto-base e colaboradores", -1}}},
+        {UI_BREAK},
+        {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"PS2SDK - toolchain e bibliotecas PS2", -1}}},
+        {UI_BREAK},
+        {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"RiptOPL / RIPPS2 / ORBIT - referencias GS", -1}}},
+        {UI_BREAK},
+        {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"Tabler Icons - subconjunto MIT", -1}}},
+        {UI_BREAK},
+        {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"Xelu / Those Awesome Guys - prompts CC0", -1}}},
+        {UI_BREAK},
+        {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"Licencas e atribuicoes completas: CREDITS", -1}}},
         {UI_BREAK},
         {UI_OK, 0, 1, 1, -1, 0, 0, {.label = {NULL, _STR_OK}}},
         {UI_TERMINATOR}};
@@ -353,11 +372,14 @@ void guiShowAbout()
     );
     diaSetLabel(diaAbout, ABOUT_BUILD_DETAILS, OPLBuildDetails);
 
-    while ((selected = diaExecuteDialog(credits, -1, 1, NULL)) == 7401 || selected == 7402) {
+    while ((selected = diaExecuteDialog(credits, -1, 1, NULL)) == 7401 ||
+           selected == 7402 || selected == 7403) {
         if (selected == 7401)
             diaExecuteDialog(diaAbout, -1, 1, NULL);
-        else
+        else if (selected == 7402)
             diaExecuteDialog(maizon, -1, 1, NULL);
+        else
+            diaExecuteDialog(ecosystem, -1, 1, NULL);
     }
 }
 
