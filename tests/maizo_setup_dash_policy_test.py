@@ -22,6 +22,7 @@ assert "impedir alguns jogos de iniciar." in gui
 assert "Configuracoes > Jogos > MAIZO In-Game PRO." in gui
 assert 'sdChoice(base+184,"Ativar MAIZO In-Game PRO?",sdToggle[s.v[SD_IGR_ENABLE]])' in gui
 assert 'if (!welcomeSeen || !igrNoticeSeen)' in gui
+assert "guiShowSetupDash(!welcomeSeen);" in gui
 assert 'configGetInt(configGetByType(CONFIG_OPL), "maizo_igr_notice_seen", &igrNoticeSeen);' in gui
 assert "if(s.v[SD_IGR_ENABLE])s.v[SD_IGR_CONSENT]=1;" in gui
 

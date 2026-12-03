@@ -2606,7 +2606,7 @@ void guiMainLoop(void)
     configGetInt(configGetByType(CONFIG_OPL), "maizo_igr_notice_seen", &igrNoticeSeen);
     /* Existing installations get this safety notice once after upgrading. */
     if (!welcomeSeen || !igrNoticeSeen)
-        guiShowSetupDash(1);
+        guiShowSetupDash(!welcomeSeen);
     guiCheckNotifications(1, 1);
 
     if (gOPLPart[0] != '\0')
