@@ -71,7 +71,7 @@ extern unsigned int size_maizo_restore_irx;
 #endif
 static char mzProfileID[12];
 static u32 mzProfileValue;
-static int mzLaunchProEnabled=1;
+static int mzLaunchProEnabled=0;
 /* Two independent slots: an interrupted write cannot truncate the
  * other valid profile, or the user's global/game configuration. */
 static int mzProfilePath(char *out,const char *id,int slot)
@@ -109,9 +109,15 @@ void sysMaizoPrepareProfile(const char *id)
 {
     mz_profile_record_t r;
     /* Every PS2 launch calls this before configEnd/deinit. */
-    mzLaunchProEnabled=1;
+    int igrConsent=0;
+    mzLaunchProEnabled=0;
     config_set_t *cfg=configGetByType(CONFIG_OPL);
-    if(cfg)configGetInt(cfg,"maizo_igr_menu",&mzLaunchProEnabled);
+    if(cfg) {
+        configGetInt(cfg,"maizo_igr_menu",&mzLaunchProEnabled);
+        configGetInt(cfg,"maizo_igr_consent",&igrConsent);
+    }
+    /* Missing consent (including old configurations) always means OFF. */
+    mzLaunchProEnabled=(mzLaunchProEnabled!=0 && igrConsent!=0);
     mzProfileID[0]=0;mzProfileValue=0;
     if(!mzProfileIdOK(id))return;
     memcpy(mzProfileID,id,12);
@@ -1033,8 +1039,8 @@ void sysLaunchLoaderElf(const char *filename, const char *mode_str, int size_cdv
     void *eeloadCopy, *initUserMemory;
     struct GsmConfig_t gsm_config;
 #ifdef MAIZO_IGR_MENU
-    /* OFF must select the original resident core, not just disable its
-     * overlay. Mode 6 also explicitly disables IGR for this game. */
+    /* Default OFF. Only the explicit Setup Dash consent enables the
+     * experimental core; mode 6 still disables it for this game. */
     int proEnabled = mzLaunchProEnabled;
     proEnabled = (proEnabled != 0) && !(compatflags & COMPAT_MODE_6);
     fallbackCore = !proEnabled;
@@ -1209,8 +1215,8 @@ void sysLaunchLoaderElf(const char *filename, const char *mode_str, int size_cdv
     // GSM now.
 #ifdef MAIZO_IGR_MENU
     /* Field is compiled into both EE config producer and consumer. */
-    /* The dedicated In-Game ELF starts with the menu ON. A missing
-     * saved key can no longer silently select stock IGR reset. */
+    /* The experimental menu is passed only after explicit Setup Dash
+     * consent. A missing key selects the original, stable resident core. */
     if(!fallbackCore){
         config->EnableMaizoIgrMenu=proEnabled;
         memcpy(config->MaizoProfileID,mzProfileID,sizeof(mzProfileID));

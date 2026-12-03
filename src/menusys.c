@@ -629,11 +629,14 @@ static void menuInitMainMenu(void)
     }
 #ifdef MAIZO_IGR_MENU
     {
-        int igrEnabled = 1;
-        configGetInt(configGetByType(CONFIG_OPL), "maizo_igr_menu", &igrEnabled);
+        int igrEnabled = 0, igrConsent = 0;
+        config_set_t *cfg = configGetByType(CONFIG_OPL);
+        configGetInt(cfg, "maizo_igr_menu", &igrEnabled);
+        configGetInt(cfg, "maizo_igr_consent", &igrConsent);
+        igrEnabled = igrEnabled && igrConsent;
         submenuAppendItem(&mainMenu, -1,
                           igrEnabled ? "MAIZO In-Game PRO [Ligado]" :
-                                       "MAIZO In-Game PRO [Desligado]",
+                                       "MAIZO In-Game PRO [Desligado - Setup Dash]",
                           MENU_INGAME_PRO, -1);
     }
 #else
@@ -641,7 +644,7 @@ static void menuInitMainMenu(void)
                       "MAIZO In-Game PRO [Modo seguro]",
                       MENU_INGAME_PRO, -1);
 #endif
-    submenuAppendItem(&mainMenu, -1, "Abrir Setup Dash no proximo build", MENU_SETUP_DASH_NEXT, -1);
+    submenuAppendItem(&mainMenu, -1, "Abrir Setup Dash na proxima inicializacao", MENU_SETUP_DASH_NEXT, -1);
     submenuAppendItem(&mainMenu, -1, NULL, MENU_GFX_SETTINGS, _STR_GFX_SETTINGS);
     submenuAppendItem(&mainMenu, -1, NULL, MENU_AUDIO_SETTINGS, _STR_AUDIO_SETTINGS);
     submenuAppendItem(&mainMenu, -1, NULL, MENU_CONTROLLER_SETTINGS, _STR_CONTROLLER_SETTINGS);
@@ -1768,16 +1771,27 @@ void menuHandleInputMenu()
         } else if (id == MENU_INGAME_PRO) {
 #ifdef MAIZO_IGR_MENU
             if (menuCheckParentalLock() == 0) {
-                int enabled = 1;
+                int enabled = 0, consent = 0;
                 config_set_t *cfg = configGetByType(CONFIG_OPL);
                 configGetInt(cfg, "maizo_igr_menu", &enabled);
-                if (!enabled &&
-                    !guiMsgBox("In-Game experimental: GS e DMA podem conflitar "
-                               "com alguns jogos. Ativar?", 1, NULL))
-                    return;
-                configSetInt(cfg, "maizo_igr_menu", !enabled);
-                saveConfig(CONFIG_OPL, 0);
-                menuInitMainMenu();
+                configGetInt(cfg, "maizo_igr_consent", &consent);
+                enabled = enabled && consent;
+                if (enabled) {
+                    if (guiMsgBox("MAIZO In-Game PRO e experimental e pode "
+                                  "travar alguns jogos. Desativar?", 1, NULL)) {
+                        configSetInt(cfg, "maizo_igr_menu", 0);
+                        if (!saveConfig(CONFIG_OPL, 0)) {
+                            configSetInt(cfg, "maizo_igr_menu", 1);
+                            guiMsgBox("Nao foi possivel salvar. O recurso continua ligado.",0,NULL);
+                        }
+                        menuInitMainMenu();
+                    }
+                } else {
+                    guiMsgBox("MAIZO In-Game PRO vem desativado por seguranca. "
+                              "Para aceitar os riscos e ativar, use o Setup Dash.",0,NULL);
+                    guiShowSetupDash(0);
+                    menuInitMainMenu();
+                }
             }
 #else
             guiMsgBox("Menu In-Game completo reservado para build de teste. "

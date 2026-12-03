@@ -2261,10 +2261,12 @@ void guiShowPromptStyle(void)
 /* Setup Dash: a small transactional wizard. No extra textures or heap.
  * All choices are held locally until the final confirmation. */
 enum { SD_PROMPT, SD_LAYOUT, SD_HOME, SD_ANIMATION, SD_ANIM_LEGACY,
-       SD_COVERS, SD_SEEN, SD_COUNT };
+       SD_COVERS, SD_IGR_ENABLE, SD_IGR_CONSENT, SD_IGR_NOTICE,
+       SD_SEEN, SD_COUNT };
 static const char *const sdKeys[SD_COUNT] = {
     "maizo_prompt_style", "maizo_layout", "maizo_home_tab",
     "maizo_animation_mode", "maizo_animations", "maizo_cover_mode",
+    "maizo_igr_menu", "maizo_igr_consent", "maizo_igr_notice_seen",
     "maizo_welcome_seen"
 };
 static const char *const sdStyles[] = {"PlayStation", "Xbox", "Nintendo Switch"};
@@ -2289,7 +2291,10 @@ static void sdRecommended(setup_dash_t *s)
 {
     s->v[SD_PROMPT]=0; s->v[SD_LAYOUT]=0; s->v[SD_HOME]=0;
     s->v[SD_ANIMATION]=1; s->v[SD_ANIM_LEGACY]=1;
-    s->v[SD_COVERS]=1; s->v[SD_SEEN]=1;
+    s->v[SD_COVERS]=1;
+    /* In-Game PRO is opt-in only. The recommended path never enables it. */
+    s->v[SD_IGR_ENABLE]=0; s->v[SD_IGR_CONSENT]=0;
+    s->v[SD_IGR_NOTICE]=1; s->v[SD_SEEN]=1;
     s->pads=1; s->sound=0; s->notices=1;
 }
 static void sdRestore(config_set_t *cfg,const char *key,int exists,int val)
@@ -2384,15 +2389,16 @@ void guiShowSetupDash(int firstRun)
     config_set_t *cfg=configGetByType(CONFIG_OPL);
     setup_dash_t s;
     int page=0, armed=0, row=0;
-    const int last=10;
+    const int last=11;
     const int back=gSelectButton==KEY_CIRCLE?KEY_CROSS:KEY_CIRCLE;
     const int confirmIcon=gSelectButton==KEY_CIRCLE?CIRCLE_ICON:CROSS_ICON;
     const int backIcon=gSelectButton==KEY_CIRCLE?CROSS_ICON:CIRCLE_ICON;
     static const char *const titles[]={
         "Bem-vindo ao MAIZO", "Tudo em um so lugar", "Jogue do seu jeito",
         "Seus jogos, onde estiverem", "Muito alem de um launcher",
-        "Estilo dos botoes", "Sua biblioteca", "Tela inicial",
-        "Seu ritmo", "Preferencias", "Tudo pronto"
+        "In-Game PRO: recurso experimental", "Estilo dos botoes",
+        "Sua biblioteca", "Tela inicial", "Seu ritmo", "Preferencias",
+        "Tudo pronto"
     };
     sdRecommended(&s);
     s.v[SD_PROMPT]=maizoPromptStyle();
@@ -2400,6 +2406,12 @@ void guiShowSetupDash(int firstRun)
     s.v[SD_HOME]=sdRead(cfg,sdKeys[SD_HOME],0,5);
     s.v[SD_ANIMATION]=maizoAnimationMode();
     s.v[SD_COVERS]=sdRead(cfg,sdKeys[SD_COVERS],1,2);
+    /* Old builds defaulted the option to ON. Ignore that legacy value unless
+     * the user explicitly accepted the experimental warning in Setup Dash. */
+    s.v[SD_IGR_CONSENT]=sdRead(cfg,sdKeys[SD_IGR_CONSENT],0,2);
+    s.v[SD_IGR_ENABLE]=s.v[SD_IGR_CONSENT] ?
+        sdRead(cfg,sdKeys[SD_IGR_ENABLE],0,2) : 0;
+    s.v[SD_IGR_NOTICE]=sdRead(cfg,sdKeys[SD_IGR_NOTICE],0,2);
     s.pads=0; s.sound=!!gEnableBootSND; s.notices=!!gEnableNotifications;
     for(;;) {
         int h=gTheme->usedHeight, w=screenWidth, cw=(w-82)/2;
@@ -2441,12 +2453,22 @@ void guiShowSetupDash(int firstRun)
             sdCard(32,base,cw,MAIZO_ICON_CHEATS,"Cheats","Codigos por jogo");
             sdCard(50+cw,base,cw,MAIZO_ICON_VIDEO,"GSM","Modos de video");
             sdCard(32,base+step,cw,MAIZO_ICON_CARD,"VMC","Memory card virtual");
-#ifdef MAIZO_IGR_MENU
-            sdCard(50+cw,base+step,cw,MAIZO_ICON_SETTINGS,"In-Game PRO","Experimental");
-#else
-            sdCard(50+cw,base+step,cw,MAIZO_ICON_SETTINGS,"Por jogo","Preferencias individuais");
-#endif
+            sdCard(50+cw,base+step,cw,MAIZO_ICON_SETTINGS,"Setup Dash","Configuracao inicial segura");
         } else if(page==5) {
+#ifdef MAIZO_IGR_MENU
+            maizoDrawPanel(32,base,w-64,132,0);
+            maizoDrawIcon(MAIZO_ICON_SETTINGS,48,base+35,48,MAIZO_BRIGHT);
+            sdText(112,base+12,w-160,"EXPERIMENTAL - DESATIVADO POR PADRAO",MAIZO_BRIGHT);
+            sdText(112,base+40,w-160,"Pode causar travamentos, tela preta ou",MAIZO_TEXT);
+            sdText(112,base+66,w-160,"impedir alguns jogos de iniciar.",MAIZO_TEXT);
+            sdText(52,base+94,w-104,"Recomendado manter desligado. Desative depois em",MAIZO_MUTED);
+            sdText(52,base+118,w-104,"Configuracoes > Jogos > MAIZO In-Game PRO.",MAIZO_MUTED);
+            sdChoice(base+184,"Ativar MAIZO In-Game PRO?",sdToggle[s.v[SD_IGR_ENABLE]]);
+#else
+            sdCard(32,base,w-64,MAIZO_ICON_SETTINGS,"MAIZO In-Game PRO","Indisponivel nesta build");
+            sdText(32,base+88,w-64,"O recurso experimental nao esta incluido nesta versao.",MAIZO_MUTED);
+#endif
+        } else if(page==6) {
             for(int i=0;i<3;i++) {
                 int x=32+i*((w-64)/3), cardW=(w-64)/3-8;
                 maizoDrawPanel(x,base+22,cardW,106,i==s.v[SD_PROMPT]);
@@ -2457,7 +2479,7 @@ void guiShowSetupDash(int firstRun)
                 }
             }
             sdText(32,base+147,w-64,"Apenas visual: nao altera o mapeamento dos controles.",MAIZO_MUTED);
-        } else if(page==6) {
+        } else if(page==7) {
             int layout=s.v[SD_LAYOUT];
             sdChoice(base+45,"Visualizacao",sdLayouts[layout]);
             for(int i=0;i<(layout==1?6:3);i++){
@@ -2465,13 +2487,13 @@ void guiShowSetupDash(int firstRun)
                 int y=base+122+(layout==2?i*22:(i/3)*35);
                 maizoDrawPanel(x,y,layout==2?220:70,layout==2?18:30,i==1);
             }
-        } else if(page==7) {
+        } else if(page==8) {
             sdChoice(base+58,"Aba inicial (na proxima abertura)",sdHomes[s.v[SD_HOME]]);
             maizoDrawIcon(MAIZO_ICON_LIBRARY,w/2-24,base+139,48,MAIZO_BRIGHT);
-        } else if(page==8) {
+        } else if(page==9) {
             sdChoice(base+58,"Animacoes da biblioteca",sdAnimations[s.v[SD_ANIMATION]]);
             sdText(36,base+140,w-72,"Desligue para uma interface mais direta.",MAIZO_MUTED);
-        } else if(page==9) {
+        } else if(page==10) {
             const char *labels[]={"Capas dos jogos","Som de abertura","Notificacoes","PadEmu nos jogos"};
             const char *vals[]={sdToggle[s.v[SD_COVERS]],sdToggle[s.sound],sdToggle[s.notices],
 #ifdef PADEMU
@@ -2502,6 +2524,10 @@ void guiShowSetupDash(int firstRun)
             sdCard(50+cw,base+step,cw,MAIZO_ICON_CHECK,"Animacoes",sdAnimations[s.v[SD_ANIMATION]]);
 #endif
             sdText(32,base+2*step,w-64,"Confirme para salvar. Volte para ajustar.",MAIZO_MUTED);
+            sdText(32,base+2*step+25,w-64,
+                   s.v[SD_IGR_ENABLE] ? "In-Game PRO: LIGADO (experimental)" :
+                                        "In-Game PRO: DESLIGADO (recomendado)",
+                   s.v[SD_IGR_ENABLE] ? MAIZO_BRIGHT : MAIZO_MUTED);
         }
         for(int i=0;i<=last;i++)
             rmDrawRect(w/2-((last+1)*15)/2+i*15,h-63,10,4,i<=page?MAIZO_BRIGHT:MAIZO_DIVIDER);
@@ -2524,13 +2550,15 @@ void guiShowSetupDash(int firstRun)
             if(page==last){
                 s.v[SD_ANIM_LEGACY]=s.v[SD_ANIMATION]!=0;
                 s.v[SD_SEEN]=1;
+                s.v[SD_IGR_NOTICE]=1;
+                if(s.v[SD_IGR_ENABLE])s.v[SD_IGR_CONSENT]=1;
                 if(sdSave(&s))return;
             } else {page++;row=0;}
             armed=0;
         } else if(armed&&getKeyOn(back)) {
             if(page){page--;row=0;}else if(!firstRun)return;
             armed=0;
-        } else if(page==9&&(getKeyOn(KEY_UP)||getKeyOn(KEY_DOWN))) {
+        } else if(page==10&&(getKeyOn(KEY_UP)||getKeyOn(KEY_DOWN))) {
 #ifdef PADEMU
             int n=4;
 #else
@@ -2541,11 +2569,14 @@ void guiShowSetupDash(int firstRun)
         } else if(getKeyOn(KEY_LEFT)||getKeyOn(KEY_RIGHT)) {
             int d=getKeyOn(KEY_LEFT)?-1:1;
             int *value=NULL,n=0;
-            if(page==5){value=&s.v[SD_PROMPT];n=3;}
-            else if(page==6){value=&s.v[SD_LAYOUT];n=3;}
-            else if(page==7){value=&s.v[SD_HOME];n=5;}
-            else if(page==8){value=&s.v[SD_ANIMATION];n=3;}
-            else if(page==9){
+#ifdef MAIZO_IGR_MENU
+            if(page==5){value=&s.v[SD_IGR_ENABLE];n=2;}
+#endif
+            if(!value && page==6){value=&s.v[SD_PROMPT];n=3;}
+            else if(!value && page==7){value=&s.v[SD_LAYOUT];n=3;}
+            else if(!value && page==8){value=&s.v[SD_HOME];n=5;}
+            else if(!value && page==9){value=&s.v[SD_ANIMATION];n=3;}
+            else if(!value && page==10){
                 n=2;
                 if(row==0)value=&s.v[SD_COVERS];
                 else if(row==1)value=&s.sound;
@@ -2554,7 +2585,14 @@ void guiShowSetupDash(int firstRun)
                 else {value=&s.pads;n=5;}
 #endif
             }
-            if(value){*value=(*value+d+n)%n;sfxPlay(SFX_CURSOR);}
+            if(value){
+                *value=(*value+d+n)%n;
+#ifdef MAIZO_IGR_MENU
+                if(page==5 && s.v[SD_IGR_ENABLE])
+                    s.v[SD_IGR_CONSENT]=1;
+#endif
+                sfxPlay(SFX_CURSOR);
+            }
         }
         if(gFrameHook)gFrameHook();
     }
@@ -2562,10 +2600,12 @@ void guiShowSetupDash(int firstRun)
 
 void guiMainLoop(void)
 {
-    int welcomeSeen = 0;
+    int welcomeSeen = 0, igrNoticeSeen = 0;
     guiResetNotifications();
     configGetInt(configGetByType(CONFIG_OPL), "maizo_welcome_seen", &welcomeSeen);
-    if (!welcomeSeen)
+    configGetInt(configGetByType(CONFIG_OPL), "maizo_igr_notice_seen", &igrNoticeSeen);
+    /* Existing installations get this safety notice once after upgrading. */
+    if (!welcomeSeen || !igrNoticeSeen)
         guiShowSetupDash(1);
     guiCheckNotifications(1, 1);
 

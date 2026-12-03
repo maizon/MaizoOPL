@@ -29,6 +29,7 @@ jobs:
           cc -std=gnu99 -Wall -Wextra -Iee_core/include tests/maizo_gs_client_test.c -o /tmp/mzr-checkpoint
           /tmp/mzr-checkpoint
           python3 tests/maizo_igr_boot_isolation_test.py
+          python3 tests/maizo_setup_dash_policy_test.py
       - name: Build and validate independent restoration components
         run: |
           make -C modules/iopcore/maizo_restore
