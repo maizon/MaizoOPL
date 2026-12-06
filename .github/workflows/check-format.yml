@@ -8,6 +8,7 @@ on:
       - '**.c'
       - '.github/workflows/check-format.yml'
       - '.clang-format'
+  workflow_dispatch:
   pull_request:
     paths:
       - '**.h'
