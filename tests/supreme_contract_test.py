@@ -179,7 +179,9 @@ assert "menuSettingsBreadcrumb" in dia and "MENU_QUICK_SETUP" in menu
 
 # Setup Dash supersedes the old one-page first-run prompt. Check the
 # actual first-run entry, prompt selection and transactional save path.
-assert "maizo_welcome_seen" in gui and "guiShowSetupDash(1)" in gui
+assert "maizo_welcome_seen" in gui
+assert "if (!welcomeSeen || !igrNoticeSeen)" in gui
+assert "guiShowSetupDash(!welcomeSeen)" in gui
 setup = gui.split("void guiShowSetupDash(int firstRun)", 1)[1].split("void guiMainLoop", 1)[0]
 assert "page==5" in setup and "s.v[SD_PROMPT]" in setup
 assert "s.v[SD_SEEN]=1" in setup and "sdSave(&s)" in setup
