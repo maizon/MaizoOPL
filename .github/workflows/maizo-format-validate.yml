@@ -1,0 +1,72 @@
+name: MAIZO format and exact-SHA validation
+
+on:
+  push:
+    branches:
+      - feat/recovery-b-ingame-pro-safe
+    paths:
+      - '**.c'
+      - '**.h'
+      - '.clang-format'
+      - '.github/workflows/maizo-format-validate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: maizo-format-validate-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  format-and-dispatch:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+          token: ${{ github.token }}
+
+      - name: Install pinned formatter
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format-12
+
+      - name: Format every tracked C and header file
+        run: |
+          mapfile -d '' files < <(git ls-files -z '*.c' '*.h')
+          if (("${#files[@]}" > 0)); then
+            clang-format-12 -i "${files[@]}"
+          fi
+
+      - name: Commit formatting changes when needed
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -- '*.c' '*.h'
+            git commit -m "style: apply clang-format 12 across C sources"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Dispatch validation against the formatted branch head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for workflow in \
+            check-format.yml \
+            compilation.yml \
+            maizohid-tests.yml \
+            maizo-mage-tests.yml \
+            maizo-igr-restore.yml \
+            maizo-igr-experimental.yml
+          do
+            echo "Dispatching ${workflow} for ${GITHUB_REF_NAME}"
+            gh api --method POST \
+              "repos/${GITHUB_REPOSITORY}/actions/workflows/${workflow}/dispatches" \
+              -f "ref=${GITHUB_REF_NAME}"
+          done
