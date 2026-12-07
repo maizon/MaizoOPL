@@ -7,6 +7,7 @@ on:
     paths:
       - '**.c'
       - '**.h'
+      - 'tests/**/*.py'
       - '.clang-format'
       - '.github/workflows/maizo-format-validate.yml'
   workflow_dispatch:
