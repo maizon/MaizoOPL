@@ -1,429 +1,217 @@
-# Open PS2 Loader
+# MAIZO OPL — Supreme Edition
 
-![logo](https://github.com/ps2homebrew/Open-PS2-Loader/blob/master/gfx/logo.png)
-
-Copyright 2013, Ifcaro & jimmikaelkael  
-Licensed under Academic Free License version 3.0  
-Review the LICENSE file for further details.  
-
-[![CI](https://github.com/ps2homebrew/Open-PS2-Loader/actions/workflows/compilation.yml/badge.svg?branch=master)](https://github.com/ps2homebrew/Open-PS2-Loader/actions/workflows/compilation.yml)
-[![Codacy Badge](https://app.codacy.com/project/badge/Grade/99032a6a180243bfa0d0e23efeb0608d)](https://www.codacy.com/gh/ps2homebrew/Open-PS2-Loader/dashboard?utm_source=github.com&amp;utm_medium=referral&amp;utm_content=ps2homebrew/Open-PS2-Loader&amp;utm_campaign=Badge_Grade)
-[![Discord](https://img.shields.io/discord/652861436992946216?style=flat&logo=Discord)](https://discord.gg/CVFUa9xh6B)
-[![Mega](https://img.shields.io/badge/Mega-%23D90007.svg?style=flat&logo=Mega&logoColor=white)](https://mega.nz/folder/Ndwi1bAK#oLWNhH_g-h0p4BoT4c556A)
-
-## Introduction
-
-Open PS2 Loader (OPL) is a 100% open-source PS2 game and application loader for
-the PS2 and PS3 video game consoles.
-
-It supports five categories of devices:
-
-1. USB mass storage devices;
-2. MX4SIO (SD card connected to memory card port via adapter);
-3. iLink (SBP2 compliant storage devices via IEEE1394);
-4. SMBv1 shares;
-5. ATA/PATA/IDE or SATA HDDs/SSDs/SSHDs via expansion port adapter.
-
-All of the devices mentioned above support multiple file formats, including:
-
-- ISO;
-- ZSO (compressed ISO);
-- USB Extreme (ul);
-- Homebrew (Apps) in ELF format;
-- Expansion port HDDs support the HDLoader format.
-
->[!TIP]
-[RiptOPL](https://nathanneurotic.github.io/Open-PS2-Loader/) is a fork of this project which heavily uses LLM tools to accelerate its development.  
-
->[!NOTE]
-OPL is developed continuously - anyone can contribute improvements to the project due to its open-source nature.  
-
-You can visit the Open PS2 Loader forum at:\
-<https://www.psx-place.com/forums/open-ps2-loader-opl.77/>
-
-You can report game compatibility problems at:\
-<https://www.psx-place.com/threads/open-ps2-loader-game-bug-reports.19401/>
-
-For an updated compatibility list, you can visit the OPL-CL site at:\
-<http://sx.sytes.net/oplcl/games.aspx>
-
-<details>
-  <summary> <b> Release types </b> </summary>
-<p>
-
-Open PS2 Loader bundle includes several types of the same OPL version. These
-types come with more or fewer features included.
-
-| Type (can be a combination) | Description                                                                             |
-| --------------------------- | --------------------------------------------------------------------------------------- |
-| `Release`                   | Regular OPL release with GSM, IGS, PADEMU, VMC, PS2RD Cheat Engine & Parental Controls. |
-| `DTL_T10000`                | OPL for TOOLs (DevKit PS2)                                                              |
-| `IGS`                       | OPL with In-Game Screenshot feature.                                                     |
-| `PADEMU`                    | OPL with Pad Emulation for DualShock 3 and DualShock 4.                                                   |
-| `RTL`                       | OPL with right-to-left language support.                                            |
-
+<p align="center">
+  <strong>Uma experiência MAIZO para o Open PS2 Loader.</strong><br>
+  Interface moderna, biblioteca unificada e recursos extras para transformar o OPL em uma central de jogos e homebrews no PlayStation 2.
 </p>
-</details>
 
-<details>
-  <summary> <b> How to use </b> </summary>
-<p>
-
-OPL uses the following directory tree structure across expansion port HDD, SMB
-and USB modes for PS2 games in ISO and ZSO formats:
-
-| Folder | Description                                          | Modes       |
-| ------ | ---------------------------------------------------- | ----------- |
-| `CD`   | for games on CD media - i.e. blue-bottom discs       | USB and SMB |
-| `DVD`  | for DVD5 and DVD9 images (if filesystem supports +4GB files) | USB and SMB |
-| `VMC`  | for Virtual Memory Card images - from 8MB up to 64MB | all         |
-| `CFG`  | for saving per-game configuration files              | all         |
-| `ART`  | for game art images                                  | all         |
-| `THM`  | for themes support                                   | all         |
-| `LNG`  | for translation support                              | all         |
-| `CHT`  | for cheats files                                     | all         |
-| `APPS`  | for ELF files                                       | all         |
-
-OPL will automatically create the above directory structure the first time you launch it and enable your favorite device.
-
-For expansion port HDDs formatted with the APA partition scheme, OPL will read `hdd0:__common/OPL/conf_hdd.cfg` for the config entry `hdd_partition` to use as your OPL partition.
-If a config file is not present, a 128Mb `+OPL` partition will be created. You can edit the config if you wish to use/create a different partition.
-All partitions created by OPL will be 128Mb (it is not recommended to enlarge partitions as it will break LBAs, instead remove and recreate manually with [wLaunchELF](https://github.com/ps2homebrew/wLaunchELF) at a larger size if needed).
-
-Expanion port HDDs are also able to be formatted as exFAT to avoid the 2TB limitation.  Please see below in the `HDD` section for more details on this configuration.
-
+<p align="center">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.1-blue">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-PlayStation%202-111111">
+  <img alt="Language" src="https://img.shields.io/badge/language-C-informational">
+  <img alt="Status" src="https://img.shields.io/badge/status-alpha-orange">
 </p>
-</details>
 
-<details>
-  <summary> <b> USB/MX4SIO/iLink </b> </summary>
-<p>
+> **MAIZO OPL 0.1 é uma versão inicial/experimental.** Algumas funções dependem da variante de compilação, do dispositivo conectado ou de compatibilidade específica do jogo. Recursos marcados como experimentais ainda precisam de validação em consoles PS2 reais. Não representa uma versão final ou compatibilidade universal.
 
-Supported file systems:
+---
 
-- EXFAT (since OPL v1.2.0 beta - rev1880)  
-- FAT32  
+## O que é
 
-Supported partition tables:
+O **MAIZO OPL** é uma edição personalizada e em desenvolvimento do [Open PS2 Loader (OPL)](https://github.com/ps2homebrew/Open-PS2-Loader), voltada a uma interface mais moderna e a recursos adicionais de navegação, controles, cheats e experiência durante os jogos.
 
-- MBR  
-- GPT  
+O projeto preserva a base e os mecanismos do OPL sempre que possível: inicialização dos jogos, módulos de armazenamento, configurações por jogo, VMC, GSM, PadEmu e demais componentes originais compatíveis com cada build.
 
-Game files should be *ideally* defragmented either file by file or by whole drive.
+## Destaques do MAIZO
 
-> NOTE: Partial file fragmentation is supported (up to 64 fragments!) since OPL v1.2.0 beta - rev1893
+- **MAIZO Supreme / OLED UI** — interface escura, minimalista, com foco visual azul, ícones próprios e navegação por abas.
+- **Biblioteca unificada** — reúne títulos PS2, PS1 e aplicativos em uma navegação central, respeitando a origem de cada item e evitando duplicações.
+- **Favoritos persistentes** — marca e remove jogos favoritos, mantendo os dados na configuração do OPL.
+- **MAIZO In-Game PRO** — menu experimental dentro do jogo, com controles de imagem e opções de sistema.
+- **MAIZO GS Filters** — filtros de saída de imagem baseados nos circuitos do GS, com verificações de compatibilidade e restauração.
+- **USB HID expandido** — decodificação experimental de descritores HID para controles USB selecionados, além dos caminhos originais de controle.
+- **Twin USB** — suporte experimental ao receptor de dois jogadores 0810:0001, com separação de entradas P1/P2 e diagnóstico.
+- **Bluetooth Manager** — fluxo de busca e conexão Bluetooth Classic integrado ao PadEmu, sujeito à compatibilidade do adaptador e do controle.
+- **Cheat Database** — leitura de banco ZIP CheatDevice e integração com o mecanismo PS2RD existente.
+- **MAIZO Store** — catálogo remoto de homebrews, com validação de integridade dos arquivos antes da instalação.
 
-If you choose to use the FAT32 file system, games larger than 4GB must use USBExtreme format (see OPLUtil or USBUtil programs).
+---
 
-We do **not** recommend using any defrag programs. The best way for defragmenting - copy all files to PC, format USB, and copy all files back.
-Repeat if faced with fragmentation issues.
+## Funcionalidades
 
-</p>
-</details>
+### 1. Interface MAIZO Supreme
 
-<details>
-  <summary> <b> SMB </b> </summary>
-<p>
+- Tema escuro inspirado em OLED, superfícies discretas e realce azul.
+- Biblioteca com abas **TODOS, PS2, PS1, APPS, FAVORITOS e CONFIGURAÇÕES**.
+- Navegação por controle, capas, título, plataforma e fonte do jogo.
+- Ícones MAIZO desenhados para as principais áreas e ações.
+- Favoritos persistentes, com identificação estável por plataforma e item.
+- Painéis e formulários integrados às configurações reais do OPL.
+- Opção para reduzir/desativar animações da interface.
+- Cache de capas com limites de memória e tratamento de imagens inválidas.
 
-For loading games by SMB protocol, you need to share a folder (e.g. PS2SMB)
-on the host machine or NAS device and make sure that it has full read and
-write permissions. USB Advance/Extreme format is optional - \*.ISO images
-are supported using the folder structure above.
+### 2. Carregamento e armazenamento
 
-</p>
-</details>
+O projeto mantém os mecanismos de carregamento do OPL, conforme a configuração e os módulos disponíveis na build:
 
-<details>
-  <summary> <b> Expansion port HDD </b> </summary>
-<p>
+- **USB** — dispositivos FAT32/exFAT, conforme suporte do módulo e da versão.
+- **HDD interno** — unidades conectadas pelo adaptador de expansão.
+- **SMB** — carregamento pela rede local.
+- **MX4SIO**, **iLink** e demais fontes herdadas do OPL, conforme a build.
+- Imagens **ISO**, **ZSO** e formatos legados suportados pelo OPL.
+- Aplicativos homebrew em formato **ELF**.
+- Configurações individuais, capas, temas, idiomas e arquivos auxiliares.
 
-For PS2, 28-bit/48-bit LBA expansion port HDDs are supported. The HDD can be formatted as:
+O suporte efetivo depende do hardware, do sistema de arquivos, da configuração e da variante compilada. Consulte também a documentação original do OPL para a preparação dos dispositivos.
 
-- APA partitioning with PFS filesystem (up to 2TB)
-  - OPL will create the `+OPL` partition on the HDD.  To avoid this, you can create a text file at the location `hdd0:__common:pfs:OPL/conf_hdd.txt` that contains the preferred partition name (for example `__common`).
-- MBR partitioning (up to 2TB) or GPT partitioning (over 2TB) with the FAT32 or exFAT filesystems
-  - Files should be added contiguously or synchronously to avoid fragmentation. For example, drag and drop files one at a time, or ensure that files are added sequentially.
-  - When formatting drives for the exFAT filesystem, please make sure the `Allocation unit size` is set to `Default`.
+### 3. PS1, POPStarter e aplicativos
 
-</p>
-</details>
+- Aba própria para títulos PS1.
+- Integração com o fluxo POPStarter existente no OPL.
+- Leitura das capas e imagens ART disponíveis.
+- Aba APPS para aplicativos ELF reconhecidos pelas fontes configuradas.
+- Informações de arquivos externos ausentes ou inválidos quando detectadas.
 
-<details>
-  <summary> <b> APPS </b> </summary>
-<p>
+A execução de PS1 depende dos arquivos POPStarter e dos requisitos de cada título. Arquivos de BIOS, jogos ou dados protegidos não são fornecidos pelo projeto.
 
-There are two methods to add apps to OPL.
+### 4. MAIZO In-Game PRO — experimental
 
-### conf_apps.cfg method (Legacy)
+Um menu compacto desenhado diretamente no framebuffer do jogo por rotinas de baixo nível do PS2.
 
-Composed of two parts separated by an "=" sign:  
+**O que oferece nesta fase:**
+- Acesso pelo atalho IGR existente do OPL, quando a função está habilitada e as condições técnicas são atendidas.
+- Painel compacto de sistema e opções de imagem.
+- Ajustes limitados de geometria/display por meio do caminho GSM.
+- Opção de restaurar os parâmetros originais observados.
+- Retorno ao jogo ou acesso ao fluxo IGR original.
 
-1. Consists of the name that will appear in your OPL apps list  
-2. Consists of the path to the ELF  
+**Limites importantes:**
+- Desativado por padrão e opcional nas configurações.
+- A implementação atual depende de condições específicas, incluindo GSM ativo e framebuffer reconhecido.
+- Alguns jogos, modos de vídeo e caminhos DMA/MFIFO podem ser incompatíveis.
+- Nem todas as categorias exibidas representam controles ativos: controles e cheats podem mostrar apenas estado/instruções nesta versão.
+- Não há garantia de funcionamento em todos os jogos. Se um título apresentar problemas, desative o recurso para ele ou globalmente.
 
-To begin:
+### 5. MAIZO GS Filters — experimental
 
-1. Create a text file called `conf_apps.cfg`.
-2. In this file, put the name you want to appear in the list of apps, followed by the "=" sign.
-3. Put the device identifier
-(for a USB device it would be `mass:`, for MemoryCard it would be `mc:`, and so on for other devices)\
-And finally path to the desired ELF
+Controles de filtros baseados nos registradores e circuitos de saída do Graphics Synthesizer:
 
-> NOTE: Be careful to enter the exact path, OPL is case sensitive
+- **Original** — restaura a configuração observada do jogo.
+- **Smooth / Deflicker** — filtro vertical de duas amostras em condições específicas de entrelaçamento.
+- **Sharp** — selecionável apenas quando a composição original do jogo atende aos requisitos do filtro.
+- Proteções para modos progressivos, mudanças inesperadas de configuração e troca de framebuffer.
+- Filtros iniciam desligados; opções incompatíveis não devem ser forçadas.
 
-The structure should look like this:
+AA1, bilinear e dithering continuam sob controle do jogo nesta implementação. Os filtros não são shaders e não aumentam a resolução nativa.
 
-```
-My App Name=mass:APPS/MYAPP.ELF
-```
+### 6. Controles — PadEmu, USB HID e Bluetooth
 
-Using OPL itself as an example:
+- Preservação dos caminhos originais de DualShock 3/4 USB e Bluetooth nas variantes correspondentes.
+- Decodificador HID experimental baseado na leitura do descritor USB.
+- Mapeamento de eixos, botões, hat switch e direções digitais para a interface DS2 do PadEmu.
+- Alvo de testes Microntek/DragonRise **VID:PID 0079:0006**.
+- Suporte experimental ao receptor Twin USB **0810:0001**, com relatórios separados para P1 e P2.
+- Diagnóstico para identificar etapas de enumeração, interface, endpoint e recepção de pacotes.
+- Gerenciador Bluetooth Classic com busca, seleção e tentativa de conexão em adaptadores compatíveis.
 
-```
-OPL=mass:APPS/OPNPS2LD.ELF
-```
+**Atenção:** VID/PID iguais não garantem descritores ou firmwares iguais. Nem todos os controles genéricos, clones DS4, adaptadores ou protocolos de vibração são suportados. A compatibilidade deve ser confirmada no console e no jogo utilizado.
 
-With this method the ELFs don't need to be in the APPS folder, but keeping them there helps keep everything organized.
+### 7. Cheats e Cheat Database
 
-The conf_apps.cfg file must be in the OPL folder, on your Memory Card,
-or at the root of the storage device.
+- Mantém o mecanismo PS2RD e os arquivos CHT tradicionais do OPL.
+- Leitura de banco CheatDevice em ZIP, incluindo entradas TXT/CHT compatíveis.
+- Busca por ID do jogo e verificação de integridade CRC.
+- Tratamento de entradas ambíguas para evitar seleção automática de códigos de outra versão.
+- Seleção manual de grupos e gravação das escolhas por jogo.
+- Busca do arquivo em dispositivos e fontes configuradas, incluindo o caminho:
+  `/Cheats/CheatDatabase.zip`.
 
-### title.cfg method
+Nem todos os formatos, códigos criptografados ou recursos exclusivos de outros engines são compatíveis. O banco não substitui o motor PS2RD.
 
-Also composed of two parts, or to be more exact, two lines:
+### 8. MAIZO Store
 
-1. The name that will appear in the list of apps
-2. The ELF
+- Catálogo remoto de homebrews.
+- Navegação e instalação pela interface do OPL.
+- Download por HTTPS/TLS nas condições suportadas pelo PS2.
+- Verificação de tamanho e SHA-256 contra valores aprovados na build.
+- Arquivos instalados na estrutura APPS do dispositivo.
+- Créditos, autores e licenças associados aos itens do catálogo.
 
-To begin:
+A loja não distribui jogos comerciais, BIOS ou dados protegidos. Alguns homebrews exigem arquivos adicionais obtidos legalmente pelo próprio usuário. A conexão depende de Ethernet, DNS, relógio e certificados válidos.
 
-1. In the APPS folder, create a new folder with the name of the ELF you want to add
-2. In this new folder, place the ELF and create also a text file called `title.cfg`.
-3. In that file, add the following instructions:
+---
 
-```
-title=My App Name
-boot=MYAPP.ELF
-```
+## Estado dos recursos
 
-Using OPL again as an example:
+| Recurso | Situação nesta versão |
+| --- | --- |
+| Base de carregamento OPL | Herdada do OPL; depende da configuração |
+| Interface MAIZO Supreme/OLED | Implementada; validação de hardware pendente |
+| Biblioteca unificada e favoritos | Implementados |
+| USB / HDD / SMB / MX4SIO / iLink | Recursos herdados; conforme módulos e hardware |
+| PS1 / POPStarter / APPS | Integração com os fluxos existentes |
+| PadEmu DS3/DS4 | Conforme variante e dispositivo |
+| USB HID Microntek / Twin | Experimental |
+| Gerenciador Bluetooth Classic | Experimental |
+| Cheat Database ZIP | Implementado com limites de formato |
+| MAIZO Store | Implementação integrada; requer teste de rede real |
+| In-Game PRO | Experimental, opcional e condicionado |
+| MAIZO GS Filters | Experimental e condicionado |
 
-```
-title=Open PS2 Loader
-boot=OPNPS2LD.ELF
-```
+## Instalação e uso
 
-I would like to emphasize that in this method it is necessary that the ELF file and the title.cfg file must be in a folder, within the APPS folder.
+1. Baixe um ELF disponibilizado na seção de versões ou nos artefatos de CI, quando houver.
+2. Mantenha uma cópia da versão funcional do OPL antes de testar uma build experimental.
+3. Copie o ELF para o dispositivo usado pelo seu método de inicialização.
+4. Inicie o OPL pelo método habitual do seu console.
+5. Configure os dispositivos e fontes de jogos nas configurações.
+6. Ative recursos experimentais individualmente e teste primeiro com jogos que possam ser reiniciados sem risco aos dados.
 
-> NOTE: In both methods, it is necessary to pay attention to the file names, because, as already mentioned: OPL is case sensitive.
+**Não substitua seu único carregador funcional por uma build experimental.** Faça backup das configurações e dos cartões de memória virtuais antes dos testes.
 
-</p>
-</details>
+## Compilação
 
-<details>
-  <summary> <b> Cheats </b> </summary>
-<p>
+O projeto utiliza o toolchain do **PS2SDK** e as dependências do OPL.
 
-OPL accepts `.cht` files in PS2RD format. Each cheat file corresponds to a specific game and must be stored in the `CHT` directory on your device.
-Cheats are structured as hexadecimal codes, with proper headers as descriptions to identify their function.
-You can activate cheats via OPL's graphical interface. Navigate to a game's settings, enable cheats, and select the desired mode.
-
-### Cheat modes
-
-- Auto Select Cheats:  
-This mode will enable and apply all cheat codes in your `.cht` file to your game automatically.
-
-- Select Game Cheats:  
-When enabled a cheat selection menu will appear when you launch a game. You can navigate the menu and disable undesired cheats for this launch session. `Mastercode`s cannot be disabled as they are required for any other cheats to be applied.
-
-</p>
-</details>
-
-<details>
-  <summary> <b> NBD Server </b> </summary>
-<p>
-
-OPL now uses an [NBD](https://en.wikipedia.org/wiki/Network_block_device) server to share the expansion port hard drive, instead of HDL server.
-NBD is [formally documented](https://github.com/NetworkBlockDevice/nbd/blob/master/doc/proto.md) and developed as a collaborative open standard.
-
-The current implementation of the server is based on [lwNBD](https://github.com/bignaux/lwNBD); go there to contribute to the NBD code itself.
-
-The main advantage of using NBD is that the client will expose the drive to your operating system in a similar way as a directly attached drive.
-This means that any utility that worked with the drive when it was directly attached should work the same way with NBD.
-
-OPL currently only supports exporting (sharing out) the PS2's drive.
-
-You can use `hdl-dump`, `pfs-shell`, or even directly edit the disk in a hex editor.
-
-For example, to use `hdl_dump` to install a game to the expansion port HDD:
-
-- Connect with your choosen client (OS specific)
-- Run `hdl_dump inject_dvd ps2/nbd "Test Game" ./TEST.ISO`
-- Disconnect the client.
-
-To use the NBD server in OPL:
-
-- Grab the latest beta version (OPL 1.1.0 (current stable) has some bugs in the NBD server) - go to the [Releases](https://github.com/ps2homebrew/Open-PS2-Loader/releases) section and grab the one at the top.
-- Ensure OPL is configured with an IP address (either static or DHCP).
-- Open the menu and select "Start NBD server". Once it's ready, it should update the screen to say "NBD Server running..."
-- Now you can connect with any of the following NBD clients.
-
-### nbd-client
-
-Supported: Linux, [Windows with WSL and custom kernel](https://github.com/microsoft/WSL/issues/5968)
-
-nbd-client requires nbd kernel support. If it isn't loaded,
-`sudo modprobe nbd` will do.
-
-List available export:
+Em um ambiente com PS2SDK configurado:
 
 ```sh
-nbd-client -l 192.168.1.45
+git clone https://github.com/maizon/MaizoOPL.git
+cd MaizoOPL
+make
 ```
 
-Connect:
+As opções de compilação e variantes devem seguir o `Makefile` e os workflows em `.github/workflows/`. Recursos como PadEmu/IGS podem variar conforme as flags usadas. Uma compilação bem-sucedida não substitui testes de execução no PS2 real.
 
-```sh
-nbd-client 192.168.1.45 /dev/nbd1
-```
+## Documentação técnica
 
-Disconnect:
+- [MAIZO OLED / Supreme UI](docs/MAIZO_OLED.md)
+- [MAIZO In-Game PRO](docs/MAIZO_INGAME_PRO.md)
+- [USB HID e Bluetooth](docs/MAIZO_USBHID.md)
+- [Cheat Database](docs/MAIZO_CHEAT_DATABASE.md)
+- [MAIZO Store](docs/MAIZO_STORE.md)
+- [CHANGELOG](CHANGELOG)
+- [Créditos](CREDITS)
+- [Licença](LICENSE)
 
-```sh
-nbd-client -d /dev/nbd1
-```
+## Roadmap
 
-You'll generally need sudo to run these commands in root or
-add your user to the right group (usually `disk`).
+- Ampliar a validação em PS2 FAT e Slim reais.
+- Aumentar a compatibilidade do In-Game PRO sem comprometer o carregamento e a execução dos jogos.
+- Melhorar a independência entre entrada do menu OPL e entrada de jogo.
+- Testar mais descritores USB HID, receptores Twin e controles Bluetooth.
+- Validar a interface, capas, overscan e modos de vídeo em CRT e telas modernas.
+- Consolidar os resultados de CI e os testes físicos antes de declarar recursos estáveis.
 
-### nbdfuse
+## Créditos e licença
 
-Supported: Linux, Windows with WSL2
+MAIZO OPL é baseado no **Open PS2 Loader** e preserva os créditos dos autores e contribuidores originais. Consulte [CREDITS](CREDITS) e [LICENSE](LICENSE) para os avisos completos.
 
-List available export:
+Os componentes e bibliotecas de terceiros mantêm suas respectivas licenças. MAIZO não reivindica autoria sobre o trabalho original do OPL ou de projetos externos utilizados como referência.
 
-```sh
-nbdinfo --list nbd://192.168.1.45
-```
+---
 
-Connect:
-
-```sh
-mkdir ps2
-nbdfuse ps2/ nbd://192.168.1.45 &
-```
-
-Disconnect:
-
-```sh
-umount ps2
-```
-
-### wnbd
-
-Supported: Windows
-
-[WNBD client](https://cloudbase.it/ceph-for-windows/).
-Install, reboot, open elevated (with Administrator rights) [PowerShell](https://docs.microsoft.com/en-us/powershell/scripting/windows-powershell/starting-windows-powershell?view=powershell-7.1#how-to-start-windows-powershell-on-earlier-versions-of-windows)
-
-Connect:
-
-```sh
-wnbd-client.exe map hdd0 192.168.1.22
-```
-
-Disconnect:
-
-```sh
-wnbd-client.exe unmap hdd0
-```
-
-### macOS
-
-Not supported.
-
+<p align="center">
+  <strong>MAIZO OPL 0.1</strong><br>
+  Feito para expandir a experiência do PlayStation 2, sem esquecer os limites reais do hardware.
 </p>
-</details>
-
-<details>
-  <summary> <b> ZSO Format </b> </summary>
-<p>
-
-As of version 1.2.0, compressed ISO files in ZSO format are supported by OPL.
-
-To handle ZSO files, a python script (ziso.py) is included in the pc folder of this repository.
-It requires Python 3 and the LZ4 library:
-
-  ```sh
-pip install lz4
-```
-
-To compress an ISO file to ZSO:
-
-  ```sh
-python ziso.py -c 2 "input.iso" "output.zso"
-```
-
-To decompress a ZSO back to the original ISO:
-
-```sh
-python ziso.py -c 0 "input.zso" "output.iso"
-```
-
-You can copy ZSO files to the same folder as your ISOs and they will be detected by OPL.
-To install onto expansion port HDD, you can use the latest version of HDL-Dump.
-
-</p>
-</details>
-
-<details>
-  <summary> <b> PS3 BC </b> </summary>
-<p>
-
-Currently, supported only [PS3 Backward Compatible](https://www.psdevwiki.com/ps3/PS2_Compatibility#PS2-Compatibility) (BC) versions. So only [COK-001](https://www.psdevwiki.com/ps3/COK-00x#COK-001) and [COK-002/COK-002W](https://www.psdevwiki.com/ps3/COK-00x#COK-002) boards are supported. USB, SMB, HDD modes are supported.
-
-To run OPL, you need an entry point for running PS2 titles. You can use everything (Swapmagic PS2, for example), but custom firmware with the latest Cobra is preferred. Note: only CFW supports HDD mode.
-
-</p>
-</details>
-
-<details>
-  <summary> <b> Some notes for DEVS </b> </summary>
-<p>
-
-Open PS2 Loader needs the [**latest PS2SDK**](https://github.com/ps2dev/ps2sdk)
-
-</p>
-</details>
-
-<details>
-  <summary> <b> OPL Archive </b> </summary>
-<p>
-
-Since 05/07/2021, every OPL build dispatched to the release section of this repository will be uploaded to a [MEGA account](https://mega.nz/folder/Ndwi1bAK#oLWNhH_g-h0p4BoT4c556A). You can access the archive by clicking the MEGA badge on the top of this readme.
-
-</p>
-</details>
-
-<details>
-  <summary> <b> Frequent Issues </b> </summary>
-<p>
-
-### OPL Freezes on logo or grey screen
-
- Sometimes OPL freezes when loading config files made by older OPL builds.
-> hold **`START`** while OPL initializes to make it skip the config loading,
-> then, you can save your own settings which fixes the issue.
-
-### Game freezes on white screen
-
-> Main game executable could not be found. Either the game is fragmented or the image is corrupted.
-
-### OPL does not display anything on boot
-
-> You may have selected a Video Mode which your TV does not support. Hold Triangle and Cross while OPL initializes to reset your video mode to "Auto".
-
-</p>
-</details>
-
-Estado da reconstrução da interface: [MAIZO OLED](docs/MAIZO_OLED.md).
