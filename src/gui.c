@@ -1,4 +1,5 @@
 #include "include/maizo_filemgr.h"
+/* MAIZO v1.0 release validation: keep UI sources on clang-format 12. */
 #include "include/cheatconfig.h"
 /*
  Copyright 2010, Volca
