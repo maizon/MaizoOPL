@@ -1,8 +1,12 @@
 # MAIZO OPL — Supreme Edition
 
 <p align="center">
-  <strong>Uma experiência MAIZO para o Open PS2 Loader.</strong><br>
-  Interface moderna, biblioteca unificada e recursos extras para transformar o OPL em uma central de jogos e homebrews no PlayStation 2.
+  <strong>SEU PS2. SEUS CONTROLES. SEM FICAR PRESO AO DUALSHOCK 2.</strong><br>
+  Uma experiência MAIZO que expande as possibilidades do PlayStation 2: conecte diferentes controles USB, combine jogadores e escolha como quer jogar.
+</p>
+
+<p align="center">
+  <strong>USB GAMEPAD • XBOX 360 • TECLADO USB • DS3 / DS4 • TWIN USB • CONTROLE PS2 + USB</strong>
 </p>
 
 <p align="center">
@@ -22,18 +26,32 @@ O **MAIZO OPL** é uma edição personalizada e em desenvolvimento do [Open PS2 
 
 O projeto preserva a base e os mecanismos do OPL sempre que possível: inicialização dos jogos, módulos de armazenamento, configurações por jogo, VMC, GSM, PadEmu e demais componentes originais compatíveis com cada build.
 
-## Destaques do MAIZO
+## O diferencial MAIZO: liberdade de controles
 
-- **MAIZO Supreme / OLED UI** — interface escura, minimalista, com foco visual azul, ícones próprios e navegação por abas.
-- **Biblioteca unificada** — reúne títulos PS2, PS1 e aplicativos em uma navegação central, respeitando a origem de cada item e evitando duplicações.
-- **Favoritos persistentes** — marca e remove jogos favoritos, mantendo os dados na configuração do OPL.
-- **MAIZO In-Game PRO** — menu experimental dentro do jogo, com controles de imagem e opções de sistema.
-- **MAIZO GS Filters** — filtros de saída de imagem baseados nos circuitos do GS, com verificações de compatibilidade e restauração.
-- **USB HID expandido** — decodificação experimental de descritores HID para controles USB selecionados, além dos caminhos originais de controle.
-- **Twin USB** — suporte experimental ao receptor de dois jogadores 0810:0001, com separação de entradas P1/P2 e diagnóstico.
-- **Bluetooth Manager** — fluxo de busca e conexão Bluetooth Classic integrado ao PadEmu, sujeito à compatibilidade do adaptador e do controle.
-- **Cheat Database** — leitura de banco ZIP CheatDevice e integração com o mecanismo PS2RD existente.
-- **MAIZO Store** — catálogo remoto de homebrews, com validação de integridade dos arquivos antes da instalação.
+O MAIZO OPL coloca a expansão dos controles no centro do projeto. A proposta é permitir que o PS2 receba muito mais do que um DualShock 2: controles USB de diferentes famílias podem ser traduzidos para a entrada de controle PS2 por meio do PadEmu e dos drivers HID.
+
+### Jogue do seu jeito
+
+- **Gamepads USB genéricos** — camada HID que lê o descritor do dispositivo e traduz eixos, direcional, botões e hat switch para os comandos de um DualShock 2. O suporte depende do layout HID do controle.
+- **Xbox 360 USB** — caminho experimental para controles Xbox 360 com fio compatíveis com a configuração de entrada disponível na build. Não confundir com suporte universal a qualquer receptor sem fio Xbox.
+- **Teclado USB** — possibilidade de usar teclas como entrada de jogo nas configurações/variantes que disponibilizam o mapeamento correspondente; a cobertura de teclas e jogos depende da implementação.
+- **DualShock 3 e DualShock 4 via USB** — preservação dos caminhos de PadEmu existentes para controles Sony compatíveis.
+- **Bluetooth Classic** — fluxo experimental de descoberta e tentativa de conexão para dispositivos compatíveis; não é suporte BLE nem pareamento universal de clones.
+- **Twin USB para dois jogadores** — tratamento de relatórios P1/P2 de receptores compatíveis, incluindo o formato observado no receptor 0810:0001.
+
+### Misture controles — não precisa escolher apenas um tipo
+
+O conceito do MAIZO é combinar o controle físico tradicional com um controle emulado:
+
+- **DualShock 2 no console + gamepad USB emulado** — mantenha um jogador no controle conectado à porta do PS2 e use o PadEmu para oferecer a entrada USB ao outro jogador, quando o jogo e a configuração permitirem.
+- **Dois jogadores em um receptor Twin USB** — P1 e P2 são mantidos em slots lógicos separados, mesmo quando o receptor usa uma única interface USB e um endpoint compartilhado.
+- **Controles de famílias diferentes** — o objetivo é misturar dispositivos físicos e USB emulados, sem exigir que os dois jogadores usem o mesmo modelo de controle.
+
+A combinação exata depende das portas habilitadas, do driver, do jogo e da build. Não significa que qualquer par aleatório de controles será reconhecido automaticamente.
+
+### O que torna isso diferente do OPL tradicional?
+
+O OPL original oferece as funções clássicas de carregamento e as opções de PadEmu disponíveis em sua versão. O MAIZO trabalha em cima dessa base para acrescentar uma camada HID mais flexível, diagnóstico de receptores, fluxo Bluetooth e experiência de configuração voltada a múltiplos tipos de entrada. A compatibilidade real varia por dispositivo — o projeto não promete que todo controle USB seja plug-and-play.
 
 ---
 
@@ -104,17 +122,29 @@ Controles de filtros baseados nos registradores e circuitos de saída do Graphic
 
 AA1, bilinear e dithering continuam sob controle do jogo nesta implementação. Os filtros não são shaders e não aumentam a resolução nativa.
 
-### 6. Controles — PadEmu, USB HID e Bluetooth
+### 6. MAIZO Multi-Controller — a expansão de controles
 
-- Preservação dos caminhos originais de DualShock 3/4 USB e Bluetooth nas variantes correspondentes.
-- Decodificador HID experimental baseado na leitura do descritor USB.
-- Mapeamento de eixos, botões, hat switch e direções digitais para a interface DS2 do PadEmu.
-- Alvo de testes Microntek/DragonRise **VID:PID 0079:0006**.
-- Suporte experimental ao receptor Twin USB **0810:0001**, com relatórios separados para P1 e P2.
-- Diagnóstico para identificar etapas de enumeração, interface, endpoint e recepção de pacotes.
-- Gerenciador Bluetooth Classic com busca, seleção e tentativa de conexão em adaptadores compatíveis.
+O foco exclusivo mais importante do MAIZO é ampliar as opções de entrada do PS2 sem substituir o mecanismo clássico de controle do console.
 
-**Atenção:** VID/PID iguais não garantem descritores ou firmwares iguais. Nem todos os controles genéricos, clones DS4, adaptadores ou protocolos de vibração são suportados. A compatibilidade deve ser confirmada no console e no jogo utilizado.
+**Famílias e caminhos de controle**
+- **DualShock 2 original:** continua podendo ser usado diretamente nas portas físicas do PS2.
+- **DS3 / DS4 USB:** preserva os caminhos USB existentes do PadEmu nas variantes compatíveis.
+- **Gamepads USB genéricos:** decodificador HID por descritor, com tradução de eixos X/Y, eixos adicionais, botões, hat switch e direcional digital para o formato DS2.
+- **Xbox 360 USB com fio:** caminho de entrada experimental conforme driver/build e modo de conexão. Não é promessa de compatibilidade com receptores wireless Xbox.
+- **Teclado USB:** entrada por teclado nas configurações/variantes que incluam o mapeamento correspondente; consulte a configuração disponível na build.
+- **Twin USB 0810:0001:** receptor de dois jogadores com relatórios separados por identificador P1/P2 e cache independente para que a entrada de um jogador não sobrescreva a do outro.
+- **Bluetooth Classic:** descoberta e tentativa de conexão com adaptadores e controles compatíveis. BLE e clones arbitrários não são garantidos.
+
+**Combinações de jogadores**
+- DS2 físico em uma porta + controle USB emulado pelo PadEmu para o outro jogador, quando o jogo e os ports habilitados permitirem.
+- Dois controles através de um receptor Twin USB compatível, com P1/P2 independentes.
+- Possibilidade de combinar famílias diferentes de controle em vez de exigir dois pads idênticos.
+
+**Diagnóstico e limites**
+- O diagnóstico Twin mostra se o dispositivo enumerou, se VID/PID foi reconhecido, se a interface/endpoint foi aceito e se pacotes P1/P2 realmente chegaram.
+- A implementação HID é limitada a descritores e relatórios reconhecidos pelo decodificador. Mesmo VID/PID pode esconder revisões de firmware diferentes.
+- Vibração, hot-plug universal, todos os botões especiais, todos os clones e todas as combinações simultâneas não são garantidos.
+- O comportamento deve ser validado no PS2 real e em cada jogo.
 
 ### 7. Cheats e Cheat Database
 
@@ -150,9 +180,13 @@ A loja não distribui jogos comerciais, BIOS ou dados protegidos. Alguns homebre
 | Biblioteca unificada e favoritos | Implementados |
 | USB / HDD / SMB / MX4SIO / iLink | Recursos herdados; conforme módulos e hardware |
 | PS1 / POPStarter / APPS | Integração com os fluxos existentes |
-| PadEmu DS3/DS4 | Conforme variante e dispositivo |
-| USB HID Microntek / Twin | Experimental |
-| Gerenciador Bluetooth Classic | Experimental |
+| DualShock 2 físico + entrada USB emulada | Conforme portas, PadEmu e jogo |
+| DS3 / DS4 USB | Caminho PadEmu preservado nas variantes compatíveis |
+| Gamepad USB genérico HID | Experimental; descritores compatíveis |
+| Xbox 360 USB com fio | Experimental; depende do driver/build |
+| Teclado USB | Conforme variante/mapeamento disponível |
+| Twin USB P1/P2 | Experimental; receptor/firmware compatível |
+| Gerenciador Bluetooth Classic | Experimental; sem BLE/universalidade |
 | Cheat Database ZIP | Implementado com limites de formato |
 | MAIZO Store | Implementação integrada; requer teste de rede real |
 | In-Game PRO | Experimental, opcional e condicionado |
