@@ -2,6 +2,7 @@
 Does not run a commercial game or claim hardware compatibility.
 """
 from pathlib import Path
+import re
 
 root = Path(__file__).resolve().parents[1]
 def read(path):
@@ -21,7 +22,7 @@ assert "mzPollBoost" not in pad
 assert "ChangeThreadPriority(TH_SELF, 0);" in pad
 assert "maizoIGR_BootProfile" not in boot
 select = sky.split("void maizoSkySelect(", 1)[1].split("void maizoSkyPrepare(", 1)[0]
-assert "skyPending=1;" in re.sub(r"\\s+", "", select)
+assert "skyPending=1;" in re.sub(r"\s+", "", select)
 for unsafe in ("skyValid(", "mzSkyRange(", "mzSkyFogCodeOK(", "mzSkyReloadCodeOK("):
     assert unsafe not in select
 prepare = sky.split("void maizoSkyPrepare(", 1)[1].split("int maizoSkyAvailable(", 1)[0]
@@ -46,7 +47,6 @@ assert "(MaizoGsSeen&need)!=need" in menu
 assert "MaizoGsMonitorEnd(1)" in read("ee_core/src/syshook.c")
 asm = read("ee_core/src/maizo_gsm_engine.S")
 other = asm.split("\nmaizo_monitor_other_store:",1)[1].split("\nmaizo_native_bridge_write:",1)[0]
-import re
 for op in ("sq","sb","sh","sw","swl","swr","sdl","sdr"):
     assert re.search(r"^\s+"+op+r"\s+\$\w+, 0\(\$a3\)",other,re.M), op
 assert "MaizoGsSeen" in other
