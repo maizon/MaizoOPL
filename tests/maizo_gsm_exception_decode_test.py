@@ -62,6 +62,6 @@ for alias in (0x12000000,0x32000000,0x92000000,0xB2000000):
     assert ((alias+0x1000)^0x12000000)&mask!=0
     assert ((alias+0x1000)^0x12000000)&oldmask==0
 menu=(Path(__file__).resolve().parents[1]/"ee_core/src/maizo_igrmenu.c").read_text()
-assert "if(MaizoGsMonitorOnly && (old&0x20000000u))" in menu
+assert re.search(r"if\\s*\\(\\s*MaizoGsMonitorOnly\\s*&&\\s*\\(old\\s*&\\s*0x20000000u\\)\\s*\\)", menu)
 assert "Enable_GSBreakpoint();" in menu
 print("Passive GS scope: native scanout writes only; CSR excluded by default PASS")
