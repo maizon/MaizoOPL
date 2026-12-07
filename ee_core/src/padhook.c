@@ -72,7 +72,7 @@ static u32 MaizoIgrSuspended[8];
 static mzr_thread_identity mzHeldIdentity[256];
 static mzr_thread_identity mzThreadIdentity(const ee_thread_status_t *info)
 {
-    mzr_thread_identity x={(uintptr_t)info->func,(uintptr_t)info->stack,(unsigned)info->stack_size};
+    mzr_thread_identity x = {(uintptr_t)info->func, (uintptr_t)info->stack, (unsigned)info->stack_size};
     return x;
 }
 #endif
@@ -85,148 +85,178 @@ static int MaizoIgrWaitRelease;
 /* Dedicated cache line: IOP never targets a game-owned buffer. */
 volatile u32 MaizoPadMailbox[16] __attribute__((aligned(64)));
 static u8 *mzPadSlots[8];
-static u32 mzPadFrames[9],mzPadEpoch;
+static u32 mzPadFrames[9], mzPadEpoch;
 static u8 mzPadAge[9];
 
 /* Padman updates this area asynchronously via SIF DMA, not EE code.
  * UNCACHED alone does not stop LTO from caching ordinary C loads. */
-static int mzPadSample(const u8 *addr,u16 *buttons,u32 *frame,int menu)
+static int mzPadSample(const u8 *addr, u16 *buttons, u32 *frame, int menu)
 {
-    const volatile u8 *b=(const volatile u8 *)UNCACHED_SEG(addr);
-    u32 best=0;
-    unsigned count=Pad_Data.libpad==IGR_LIBPAD?2:1,i,valid=0;
-    if(!addr||((u32)addr&3u)||((u32)addr&0x1fffffffu)<0x100000u||
-       ((u32)addr&0x1fffffffu)>0x02000000u-256u||
-       (Pad_Data.libpad!=IGR_LIBPAD&&Pad_Data.libpad!=IGR_LIBPAD2))return 0;
-    for(i=0;i<count;i++){
-        u32 f=*(const volatile u32 *)(b+Pad_Data.pos_frame);
-        u8 state=b[Pad_Data.pos_state];
-        u8 lo=b[Pad_Data.pos_combo2],hi=b[Pad_Data.pos_combo1];
-        unsigned keys=(u16)~(lo|hi<<8);
-        if(menu==1){
-            unsigned mode=b[Pad_Data.pos_combo2-1];
-            if(mode==0x73u||mode==0x79u)
-                keys=mzPadMenuAnalog(keys,b[Pad_Data.pos_combo2+4],b[Pad_Data.pos_combo2+5]);
+    const volatile u8 *b = (const volatile u8 *)UNCACHED_SEG(addr);
+    u32 best = 0;
+    unsigned count = Pad_Data.libpad == IGR_LIBPAD ? 2 : 1, i, valid = 0;
+    if (!addr || ((u32)addr & 3u) || ((u32)addr & 0x1fffffffu) < 0x100000u ||
+        ((u32)addr & 0x1fffffffu) > 0x02000000u - 256u ||
+        (Pad_Data.libpad != IGR_LIBPAD && Pad_Data.libpad != IGR_LIBPAD2))
+        return 0;
+    for (i = 0; i < count; i++) {
+        u32 f = *(const volatile u32 *)(b + Pad_Data.pos_frame);
+        u8 state = b[Pad_Data.pos_state];
+        u8 lo = b[Pad_Data.pos_combo2], hi = b[Pad_Data.pos_combo1];
+        unsigned keys = (u16) ~(lo | hi << 8);
+        if (menu == 1) {
+            unsigned mode = b[Pad_Data.pos_combo2 - 1];
+            if (mode == 0x73u || mode == 0x79u)
+                keys = mzPadMenuAnalog(keys, b[Pad_Data.pos_combo2 + 4], b[Pad_Data.pos_combo2 + 5]);
         }
-        if(f==*(const volatile u32 *)(b+Pad_Data.pos_frame) &&
-           state==(Pad_Data.libpad==IGR_LIBPAD?IGR_PAD_STABLE_V1:IGR_PAD_STABLE_V2) &&
-           (!valid||(s32)(f-best)>0)){
-            best=f;*buttons=(u16)keys;valid=1;
+        if (f == *(const volatile u32 *)(b + Pad_Data.pos_frame) &&
+            state == (Pad_Data.libpad == IGR_LIBPAD ? IGR_PAD_STABLE_V1 : IGR_PAD_STABLE_V2) &&
+            (!valid || (s32)(f - best) > 0)) {
+            best = f;
+            *buttons = (u16)keys;
+            valid = 1;
         }
-        b+=Pad_Data.libversion>=0x0160?128:64;
+        b += Pad_Data.libversion >= 0x0160 ? 128 : 64;
     }
-    *frame=best;
+    *frame = best;
     return valid;
 }
-static int mzPadFresh(unsigned i,u32 f)
+static int mzPadFresh(unsigned i, u32 f)
 {
-    if(f!=mzPadFrames[i]){mzPadFrames[i]=f;mzPadAge[i]=0;mzPadEpoch++;}
-    else if(mzPadAge[i]<255)mzPadAge[i]++;
-    return mzPadAge[i]<60;
+    if (f != mzPadFrames[i]) {
+        mzPadFrames[i] = f;
+        mzPadAge[i] = 0;
+        mzPadEpoch++;
+    } else if (mzPadAge[i] < 255)
+        mzPadAge[i]++;
+    return mzPadAge[i] < 60;
 }
-static __attribute__((noinline)) int mzIgrReadButtons(u16 *buttons,u32 *frame,int menu)
+static __attribute__((noinline)) int mzIgrReadButtons(u16 *buttons, u32 *frame, int menu)
 {
-    const volatile u32 *mb=(const volatile u32 *)UNCACHED_SEG(MaizoPadMailbox);
+    const volatile u32 *mb = (const volatile u32 *)UNCACHED_SEG(MaizoPadMailbox);
     uint32_t p[4];
-    unsigned k,valid=0,keys=0;
+    unsigned k, valid = 0, keys = 0;
     /* A game thread may reopen padman between pointer/layout reads.
      * Keep the short snapshot coherent; SIF DMA can still update it. */
-    int intr=DI();
+    int intr = DI();
     /* Prefer independent live PadEmu input, then all opened game slots.
      * A stale/disconnected slot cannot monopolize navigation. */
-    for(k=0;k<4;k++)p[k]=mb[k];
-    int mailboxOK=p[0]==mb[0]&&mzPadPacketOK(p);
-    if(mailboxOK&&mzPadFresh(8,p[0])){
-        for(k=0;k<4;k++)if(p[3]&(1u<<k)){
-            unsigned v=(p[1+k/2]>>((k&1u)*16u))&65535u;
-            keys=menu==2?(keys|v):menu?mzPadMenuMerge(keys,v):mzPadPick(keys,v);
-            valid=1;
-        }
-    }
-    for(k=0;k<8;k++){
-        u16 v;u32 f;
-        if(mzPadSample(mzPadSlots[k],&v,&f,menu)){
-            if(mzPadFresh(k,f)){
-                keys=menu==2?(keys|v):menu?mzPadMenuMerge(keys,v):mzPadPick(keys,v);
-                valid=1;
+    for (k = 0; k < 4; k++)
+        p[k] = mb[k];
+    int mailboxOK = p[0] == mb[0] && mzPadPacketOK(p);
+    if (mailboxOK && mzPadFresh(8, p[0])) {
+        for (k = 0; k < 4; k++)
+            if (p[3] & (1u << k)) {
+                unsigned v = (p[1 + k / 2] >> ((k & 1u) * 16u)) & 65535u;
+                keys = menu == 2 ? (keys | v) : menu ? mzPadMenuMerge(keys, v) :
+                                                       mzPadPick(keys, v);
+                valid = 1;
             }
-        }else if(mzPadAge[k]<255)mzPadAge[k]++;
     }
-    if(!mailboxOK && mzPadAge[8]<255)mzPadAge[8]++;
-    *buttons=(u16)keys;*frame=mzPadEpoch;
-    if(intr)EI();
+    for (k = 0; k < 8; k++) {
+        u16 v;
+        u32 f;
+        if (mzPadSample(mzPadSlots[k], &v, &f, menu)) {
+            if (mzPadFresh(k, f)) {
+                keys = menu == 2 ? (keys | v) : menu ? mzPadMenuMerge(keys, v) :
+                                                       mzPadPick(keys, v);
+                valid = 1;
+            }
+        } else if (mzPadAge[k] < 255)
+            mzPadAge[k]++;
+    }
+    if (!mailboxOK && mzPadAge[8] < 255)
+        mzPadAge[8]++;
+    *buttons = (u16)keys;
+    *frame = mzPadEpoch;
+    if (intr)
+        EI();
     return valid;
 }
-static int maizoIgrButtons(u16 *buttons,u32 *frame)
+static int maizoIgrButtons(u16 *buttons, u32 *frame)
 {
-    return mzIgrReadButtons(buttons,frame,0);
+    return mzIgrReadButtons(buttons, frame, 0);
 }
-static int maizoIgrMenuButtons(u16 *buttons,u32 *frame)
+static int maizoIgrMenuButtons(u16 *buttons, u32 *frame)
 {
-    return mzIgrReadButtons(buttons,frame,1);
+    return mzIgrReadButtons(buttons, frame, 1);
 }
 static void maizoIgrHold(void)
 {
-    int i,intr=DI();
+    int i, intr = DI();
     /* Keep kernel timers, SIF, CDVD, IPU and other service IRQs alive.
      * GS/VBLANK/VIF1/GIF handlers may submit graphics while paused. */
     MaizoIgrIntcMask = *(vu32 *)0x1000f010 & 0x003du;
     MaizoIgrDmacMask = (*R_EE_D_STAT >> 16) & 0x0006u;
     for (i = 0; i < 15; i++) {
-        if (MaizoIgrIntcMask & (1u << i)) DisableIntc(i);
-        if (MaizoIgrDmacMask & (1u << i)) DisableDmac(i);
+        if (MaizoIgrIntcMask & (1u << i))
+            DisableIntc(i);
+        if (MaizoIgrDmacMask & (1u << i))
+            DisableDmac(i);
     }
-    if(intr)EI();
+    if (intr)
+        EI();
 }
 static void maizoIgrUnhold(void)
 {
-    int i,intr;
+    int i, intr;
     /* Restore exact previous masks once, with IRQ dispatch disabled.
      * The menu never acknowledges a game's pending DMA/INTC event. */
-    intr=DI();
+    intr = DI();
     for (i = 0; i < 15; i++) {
-        if (MaizoIgrDmacMask & (1u << i)) EnableDmac(i);
-        if (MaizoIgrIntcMask & (1u << i)) EnableIntc(i);
+        if (MaizoIgrDmacMask & (1u << i))
+            EnableDmac(i);
+        if (MaizoIgrIntcMask & (1u << i))
+            EnableIntc(i);
     }
-    MaizoIgrDmacMask=MaizoIgrIntcMask=0;
-    if(intr)EI();
+    MaizoIgrDmacMask = MaizoIgrIntcMask = 0;
+    if (intr)
+        EI();
 }
 static int maizoIgrPauseThreads(void)
 {
-    int i,ok=1;
-    for (i = 0; i < 8; i++) MaizoIgrSuspended[i] = 0;
+    int i, ok = 1;
+    for (i = 0; i < 8; i++)
+        MaizoIgrSuspended[i] = 0;
     for (i = 1; i < 256; i++) {
         ee_thread_status_t info;
-        if (i == IGR_Thread_ID || ReferThreadStatus(i,&info)<0)
+        if (i == IGR_Thread_ID || ReferThreadStatus(i, &info) < 0)
             continue;
         /* Never resume a thread the game had already suspended. */
         if (info.status != THS_READY && info.status != THS_WAIT &&
             info.status != THS_RUN)
             continue;
-        if (SuspendThread(i) >= 0){
+        if (SuspendThread(i) >= 0) {
             MaizoIgrSuspended[i >> 5] |= (1u << (i & 31));
 #ifdef MAIZO_IGR_RESTORE
-            mzHeldIdentity[i]=mzThreadIdentity(&info);
+            mzHeldIdentity[i] = mzThreadIdentity(&info);
 #endif
-        }else {
-            ok=0;
+        } else {
+            ok = 0;
 #ifdef MAIZO_IGR_RESTORE
             break; /* do not acquire any more threads after failure */
 #endif
         }
     }
-    #ifdef MAIZO_IGR_RESTORE
-    if(ok){
+#ifdef MAIZO_IGR_RESTORE
+    if (ok) {
         /* A captured thread must still be the same suspended object.
          * Refuse an unstable thread set rather than drawing on it. */
-        for(i=1;i<256;i++)if(MaizoIgrSuspended[i>>5]&(1u<<(i&31))){
-            ee_thread_status_t info;
-            if(ReferThreadStatus(i,&info)<0 || !mzrCanResume(info.status)){ok=0;break;}
-            mzr_thread_identity x=mzThreadIdentity(&info);
-            if(!mzrSameThread(&x,&mzHeldIdentity[i])){ok=0;break;}
-        }
+        for (i = 1; i < 256; i++)
+            if (MaizoIgrSuspended[i >> 5] & (1u << (i & 31))) {
+                ee_thread_status_t info;
+                if (ReferThreadStatus(i, &info) < 0 || !mzrCanResume(info.status)) {
+                    ok = 0;
+                    break;
+                }
+                mzr_thread_identity x = mzThreadIdentity(&info);
+                if (!mzrSameThread(&x, &mzHeldIdentity[i])) {
+                    ok = 0;
+                    break;
+                }
+            }
     }
-    #endif
+#endif
     return ok;
 }
 static void maizoIgrResumeThreads(void)
@@ -238,15 +268,18 @@ static void maizoIgrResumeThreads(void)
             MaizoIgrSuspended[i >> 5] &= ~(1u << (i & 31));
 #ifdef MAIZO_IGR_RESTORE
             ee_thread_status_t info;
-            if(ReferThreadStatus(i,&info)<0 || !mzrCanResume(info.status))continue;
-            mzr_thread_identity x=mzThreadIdentity(&info);
-            if(!mzrSameThread(&x,&mzHeldIdentity[i]))continue;
+            if (ReferThreadStatus(i, &info) < 0 || !mzrCanResume(info.status))
+                continue;
+            mzr_thread_identity x = mzThreadIdentity(&info);
+            if (!mzrSameThread(&x, &mzHeldIdentity[i]))
+                continue;
 #endif
 #ifdef MAIZO_IGR_RESTORE
-            if(ResumeThread(i)<0 && ReferThreadStatus(i,&info)>=0 &&
-               mzrCanResume(info.status)){
-                x=mzThreadIdentity(&info);
-                if(mzrSameThread(&x,&mzHeldIdentity[i]))ResumeThread(i);
+            if (ResumeThread(i) < 0 && ReferThreadStatus(i, &info) >= 0 &&
+                mzrCanResume(info.status)) {
+                x = mzThreadIdentity(&info);
+                if (mzrSameThread(&x, &mzHeldIdentity[i]))
+                    ResumeThread(i);
             }
 #else
             ResumeThread(i);
@@ -277,7 +310,7 @@ static void t_loadElf(void)
     USE_LOCAL_EECORE_CONFIG;
     int ret;
     char *argv[3];
-    int argc=1;
+    int argc = 1;
     t_ExecData elf;
 
     if (EnableDebug)
@@ -314,10 +347,10 @@ static void t_loadElf(void)
     argv[0] = config->ExitPath;
     argv[1] = NULL;
 #ifdef MAIZO_IGR_MENU
-    if(maizoIGR_ProfileArg()){
-        argv[1]=maizoIGR_ProfileArg();
-        argv[2]=NULL;
-        argc=2;
+    if (maizoIGR_ProfileArg()) {
+        argv[1] = maizoIGR_ProfileArg();
+        argv[2] = NULL;
+        argc = 2;
     }
 #endif
 
@@ -362,16 +395,18 @@ static void IGR_Poll_Alarm(s32 alarm_id, u16 time, void *common)
     (void)alarm_id;
     (void)time;
 
-    int thread=*(int *)common;
-    if(thread>0)iWakeupThread(thread);
+    int thread = *(int *)common;
+    if (thread > 0)
+        iWakeupThread(thread);
 }
 
 #ifdef MAIZO_IGR_MENU
 #ifdef MAIZO_IGR_LIVE
 static int maizoIgrLiveYield(void)
 {
-    int id=SetAlarm(256,IGR_Poll_Alarm,&IGR_Thread_ID);
-    if(id<0)return 0;
+    int id = SetAlarm(256, IGR_Poll_Alarm, &IGR_Thread_ID);
+    if (id < 0)
+        return 0;
     SleepThread();
     return 1;
 }
@@ -382,7 +417,9 @@ static void maizoIgrYield(void)
      * depend on services that a title has disabled. Do not SleepThread
      * with the game suspended. IRQs remain enabled for SIF pad DMA. */
     unsigned int n;
-    for(n=0;n<0x80000u;n++)asm volatile("nop\nnop\nnop\nnop" ::: "memory");
+    for (n = 0; n < 0x80000u; n++)
+        asm volatile("nop\nnop\nnop\nnop" ::
+                         : "memory");
 }
 /* A stable pad is required before rendering; freshness is monitored
  * throughout menu navigation. */
@@ -393,7 +430,7 @@ static int maizoIgrPadReady(void)
     /* A valid stable pad sample suffices to draw. The menu itself
      * enforces live progress, release-before-input and a finite timeout.
      * Do not require an extra frame transition at this exact instant. */
-    return maizoIgrButtons(&keys,&frame);
+    return maizoIgrButtons(&keys, &frame);
 }
 #endif /* !LIVE */
 #endif
@@ -413,7 +450,7 @@ static void IGR_Thread(void *arg)
     u8 pad_pos_combo1;
     u8 pad_pos_combo2;
 #ifdef MAIZO_IGR_MENU
-    const int pollPriority=MAIZO_IGR_POLL_PRIORITY;
+    const int pollPriority = MAIZO_IGR_POLL_PRIORITY;
 #endif
 
     (void)arg;
@@ -438,8 +475,8 @@ maizo_igr_poll_again:
          */
         if (config->EnableMaizoIgrMenu && config->EnableGSMOp) {
             mzGsProbeSample(&mzGsProbe,
-                            *(vu32 *)0x10003020, /* GIF_STAT */
-                            *(vu32 *)0x10009000, /* D1_CHCR */
+                            *(vu32 *)0x10003020,  /* GIF_STAT */
+                            *(vu32 *)0x10009000,  /* D1_CHCR */
                             *(vu32 *)0x1000a000); /* D2_CHCR */
         }
 #endif
@@ -455,14 +492,14 @@ maizo_igr_poll_again:
              * without the experimental menu. */
             u16 keys;
             u32 frame;
-            if(maizoIgrButtons(&keys,&frame)){
-                pad_pos_state=Pad_Data.libpad==IGR_LIBPAD2?IGR_PAD_STABLE_V2:IGR_PAD_STABLE_V1;
-                pad_pos_frame=(u8)frame;
-                pad_pos_combo1=(u8)~(keys>>8);
-                pad_pos_combo2=(u8)~keys;
-            }else{
-                pad_pos_state=0;
-                pad_pos_frame=pad_pos_combo1=pad_pos_combo2=0;
+            if (maizoIgrButtons(&keys, &frame)) {
+                pad_pos_state = Pad_Data.libpad == IGR_LIBPAD2 ? IGR_PAD_STABLE_V2 : IGR_PAD_STABLE_V1;
+                pad_pos_frame = (u8)frame;
+                pad_pos_combo1 = (u8) ~(keys >> 8);
+                pad_pos_combo2 = (u8)~keys;
+            } else {
+                pad_pos_state = 0;
+                pad_pos_frame = pad_pos_combo1 = pad_pos_combo2 = 0;
             }
 #else
             pad_pos_state =
@@ -550,17 +587,18 @@ maizo_igr_poll_again:
          */
         /* Like RiptOPL, never dispatch an IRQ on a user stack while
          * CP0 KSU is temporarily kernel. Restore the previous IE state. */
-        int powerIntr=DI();
+        int powerIntr = DI();
         ee_kmode_enter();
 
 #ifdef MAIZO_IGR_MENU
-        int pending=(*CDVD_R_NDIN & 0x20) && (*CDVD_R_POFF & 0x04);
-        if(pending && !mzPowerLatched) {
-            if(Power_Button.press<2)Power_Button.press++;
-            *CDVD_R_SDIN=0;
-            *CDVD_R_SCMD=0x1B;
+        int pending = (*CDVD_R_NDIN & 0x20) && (*CDVD_R_POFF & 0x04);
+        if (pending && !mzPowerLatched) {
+            if (Power_Button.press < 2)
+                Power_Button.press++;
+            *CDVD_R_SDIN = 0;
+            *CDVD_R_SCMD = 0x1B;
         }
-        mzPowerLatched=pending;
+        mzPowerLatched = pending;
 #else
         if ((*CDVD_R_NDIN & 0x20) &&
             (*CDVD_R_POFF & 0x04)) {
@@ -581,7 +619,8 @@ maizo_igr_poll_again:
         }
 
         ee_kmode_exit();
-        if(powerIntr)EI();
+        if (powerIntr)
+            EI();
 
         if (Pad_Data.combo_type != 0x00) {
             break;
@@ -606,7 +645,7 @@ maizo_igr_poll_again:
             /* An exhausted alarm pool must never leave a high-priority
              * monitor spinning and starving the game. */
 #ifdef MAIZO_IGR_MENU
-            ChangeThreadPriority(TH_SELF,127);
+            ChangeThreadPriority(TH_SELF, 127);
 #endif
             nopdelay();
         }
@@ -618,7 +657,7 @@ maizo_igr_poll_again:
     if (Pad_Data.combo_type == IGR_COMBO_START_SELECT &&
         !Power_Button.press) {
         int choice = MAIZO_IGR_UNAVAILABLE;
-        /*
+/*
          * The six-button command is ALSO stock OPL's Browser-reset.
          * In this experimental ELF it belongs to the MAIZO menu.
          * If a saved/missing setting disables the overlay, or if GS
@@ -626,21 +665,25 @@ maizo_igr_poll_again:
          * Only an explicit EXIT selected inside a visible menu can
          * trigger the destructive legacy reset path.
          */
-        #ifdef MAIZO_IGR_LIVE
+#ifdef MAIZO_IGR_LIVE
         /* Bounded sleeping slices: never suspend game producers or mask graphics IRQs. */
-        ChangeThreadPriority(TH_SELF,32);
-        if(config->EnableMaizoIgrMenu &&
-           (config->EnableGSMOp || EnableMaizoGsMonitor()))
-            choice=maizoIGR_LiveRun(maizoIgrMenuButtons,maizoIgrLiveYield);
-        #else
+        ChangeThreadPriority(TH_SELF, 32);
+        if (config->EnableMaizoIgrMenu &&
+            (config->EnableGSMOp || EnableMaizoGsMonitor()))
+            choice = maizoIGR_LiveRun(maizoIgrMenuButtons, maizoIgrLiveYield);
+#else
         ChangeThreadPriority(TH_SELF, 0);
 #ifdef MAIZO_IGR_RESTORE
-        if(mzRestoreTransition)goto mz_capture_done;
-        if(!mzGsResident.checkpoint.registered && !mzRestoreReady())goto mz_capture_done;
-        if(mzGsResident.checkpoint.registered){
-            if(mzGsResident.checkpoint.fault)goto mz_capture_done;
-            mzGsResident.checkpoint.ready=0;
-            mzGsCheckpointBarrier();mzGsResident.checkpoint.request=1;
+        if (mzRestoreTransition)
+            goto mz_capture_done;
+        if (!mzGsResident.checkpoint.registered && !mzRestoreReady())
+            goto mz_capture_done;
+        if (mzGsResident.checkpoint.registered) {
+            if (mzGsResident.checkpoint.fault)
+                goto mz_capture_done;
+            mzGsResident.checkpoint.ready = 0;
+            mzGsCheckpointBarrier();
+            mzGsResident.checkpoint.request = 1;
         }
 #endif
         if (config->EnableMaizoIgrMenu &&
@@ -650,72 +693,89 @@ maizo_igr_poll_again:
              * graphics IRQ hold after a valid idle sample, then recheck.
              * Never wait for a stalled chain with its completion IRQ
              * masked, and always release failed captures. */
-            int retries,attempt;
+            int retries, attempt;
 #ifdef MAIZO_IGR_RESTORE
-            int quiet=0;
+            int quiet = 0;
 #endif
             /* A short request-scoped window covers many more frame flips
              * without enabling the GS recorder at boot. */
-            for(attempt=0;attempt<180;attempt++){
+            for (attempt = 0; attempt < 180; attempt++) {
 #ifdef MAIZO_IGR_RESTORE
-                if(mzRestoreTransition)break;
+                if (mzRestoreTransition)
+                    break;
 #endif
                 /* Check the real DMA boundary while producers are still
                  * runnable. Avoid suspending a game in the middle of
                  * constructing a VIF/GIF command. A short bounded sample
                  * increases chances of catching the end-of-frame gap. */
-                int ready=0;
-                if(maizoIGR_Preflight(MZ_IGR_CAPTURE_PROBE))
-                    for(retries=0;retries<16;retries++)
-                        if(maizoIGR_Preflight(0)){ready=1;break;}
-                #ifdef MAIZO_IGR_RESTORE
+                int ready = 0;
+                if (maizoIGR_Preflight(MZ_IGR_CAPTURE_PROBE))
+                    for (retries = 0; retries < 16; retries++)
+                        if (maizoIGR_Preflight(0)) {
+                            ready = 1;
+                            break;
+                        }
+#ifdef MAIZO_IGR_RESTORE
                 /* Require quiet samples separated by a scheduling gap.
                  * Do not hold the title on a single lucky idle sample. */
-                quiet=ready?quiet+1:0;
-                ready=quiet>=2;
+                quiet = ready ? quiet + 1 : 0;
+                ready = quiet >= 2;
                 /* Cooperative checkpoint is a renderer-owned safe point.
                  * Commercial titles additionally need an actual idle
                  * CDVD/NCMD sample. No new blocking CDVD RPC is issued. */
-                if(ready && !mzGsResident.checkpoint.registered){
-                    int io=mzRestoreDiscPoll();
-                    if(io<=0){ready=0;if(!io)quiet=0;}
-                    else if(!maizoIGR_Preflight(0))ready=quiet=0;
+                if (ready && !mzGsResident.checkpoint.registered) {
+                    int io = mzRestoreDiscPoll();
+                    if (io <= 0) {
+                        ready = 0;
+                        if (!io)
+                            quiet = 0;
+                    } else if (!maizoIGR_Preflight(0))
+                        ready = quiet = 0;
                 }
-                #endif
-                if(ready){
-                    int suspended=maizoIgrPauseThreads();
+#endif
+                if (ready) {
+                    int suspended = maizoIgrPauseThreads();
 #ifdef MAIZO_IGR_RESTORE
-                    if(!suspended){maizoIgrResumeThreads();break;}
+                    if (!suspended) {
+                        maizoIgrResumeThreads();
+                        break;
+                    }
                     /* Catch NCMD/sector read that started between the
                      * first sample and suspension; resume immediately. */
-                    if(!mzGsResident.checkpoint.registered && !mzRestoreDiscIdle()){
-                        maizoIgrResumeThreads();suspended=0;
+                    if (!mzGsResident.checkpoint.registered && !mzRestoreDiscIdle()) {
+                        maizoIgrResumeThreads();
+                        suspended = 0;
                     }
 #endif
-                    for(retries=0;suspended&&retries<8;retries++){
-                        if(maizoIGR_Preflight(0)){
+                    for (retries = 0; suspended && retries < 8; retries++) {
+                        if (maizoIGR_Preflight(0)) {
                             maizoIgrHold();
-                            if(maizoIgrPadReady() &&
-                               maizoIGR_Preflight(MaizoIgrDmacMask)){
-                                choice=maizoIGR_MenuRun(maizoIgrMenuButtons,maizoIgrYield,MaizoIgrDmacMask);
+                            if (maizoIgrPadReady() &&
+                                maizoIGR_Preflight(MaizoIgrDmacMask)) {
+                                choice = maizoIGR_MenuRun(maizoIgrMenuButtons, maizoIgrYield, MaizoIgrDmacMask);
 #ifdef MAIZO_IGR_RESTORE
                                 /* Rollback may outlast the original key release.
                                  * Require two new neutral samples from the merged
                                  * raw inputs, but never hold a dead pad forever. */
-                                if(choice==MAIZO_IGR_RESUME || choice==MAIZO_IGR_UNAVAILABLE){
-                                    u32 last=~0u;unsigned neutral=0;
-                                    for(unsigned t=0;t<60u&&neutral<2u;t++){
-                                        u16 keys;u32 frame;
-                                        if(mzIgrReadButtons(&keys,&frame,2)&&frame!=last){
-                                            last=frame;neutral=keys?0:neutral+1u;
+                                if (choice == MAIZO_IGR_RESUME || choice == MAIZO_IGR_UNAVAILABLE) {
+                                    u32 last = ~0u;
+                                    unsigned neutral = 0;
+                                    for (unsigned t = 0; t < 60u && neutral < 2u; t++) {
+                                        u16 keys;
+                                        u32 frame;
+                                        if (mzIgrReadButtons(&keys, &frame, 2) && frame != last) {
+                                            last = frame;
+                                            neutral = keys ? 0 : neutral + 1u;
                                         }
-                                        if(neutral<2u)maizoIgrYield();
+                                        if (neutral < 2u)
+                                            maizoIgrYield();
                                     }
                                 }
 #endif
                                 /* Finish recorder teardown before a restored
                                  * graphics IRQ can enter the old vector. */
-                                if(!config->EnableGSMOp)MaizoGsMonitorEnd(0);
+                                if (!config->EnableGSMOp)
+                                    MaizoGsMonitorEnd(0);
                                 maizoIgrUnhold();
                                 goto mz_capture_done;
                             }
@@ -725,35 +785,38 @@ maizo_igr_poll_again:
                     }
                     maizoIgrResumeThreads();
 #ifdef MAIZO_IGR_RESTORE
-                    quiet=0;
+                    quiet = 0;
 #endif
                 }
                 /* Let title workers and their IRQs make progress before
                  * another short capture. Never leave the title paused
                  * while sleeping on an alarm. */
-                ChangeThreadPriority(TH_SELF,pollPriority);
-                alarm_id=SetAlarm(256,IGR_Poll_Alarm,&IGR_Thread_ID);
-                if(alarm_id>=0)SleepThread();else{
-                    ChangeThreadPriority(TH_SELF,127);
+                ChangeThreadPriority(TH_SELF, pollPriority);
+                alarm_id = SetAlarm(256, IGR_Poll_Alarm, &IGR_Thread_ID);
+                if (alarm_id >= 0)
+                    SleepThread();
+                else {
+                    ChangeThreadPriority(TH_SELF, 127);
                     nopdelay();
                 }
-                ChangeThreadPriority(TH_SELF,0);
+                ChangeThreadPriority(TH_SELF, 0);
             }
         }
-mz_capture_done:
+    mz_capture_done:
 #ifdef MAIZO_IGR_RESTORE
         mzGsCheckpointRelease(&mzGsResident.checkpoint);
 #endif
-        #endif /* !LIVE */
+#endif /* !LIVE */
         /* No always-on GS trap just because PRO is enabled. Release
          * temporary capture before ordinary game threads resume. */
-        if(!config->EnableGSMOp)MaizoGsMonitorEnd(0);
+        if (!config->EnableGSMOp)
+            MaizoGsMonitorEnd(0);
         choice = maizoIgrSafeChoice(config->EnableMaizoIgrMenu, choice);
         if (choice == MAIZO_IGR_RESUME) {
-            #ifndef MAIZO_IGR_LIVE
+#ifndef MAIZO_IGR_LIVE
             if (config->EnableMaizoIgrMenu)
                 maizoIgrResumeThreads();
-            #endif
+#endif
             Pad_Data.combo_type = 0;
             MaizoIgrWaitRelease = 1;
             ChangeThreadPriority(TH_SELF, pollPriority);
@@ -1128,7 +1191,8 @@ void Install_IGR(void)
 {
     ee_thread_t thread_param = {0};
 #ifdef MAIZO_IGR_MENU
-    if(IGR_Thread_ID>=0)return;
+    if (IGR_Thread_ID >= 0)
+        return;
 #endif
 
     // Reset power-button state.
@@ -1138,11 +1202,15 @@ void Install_IGR(void)
     // The pad-open hook will supply the live pad-buffer address.
     Pad_Data.pad_buf = NULL;
 #ifdef MAIZO_IGR_MENU
-    if(IGR_Thread_ID<0){
+    if (IGR_Thread_ID < 0) {
         unsigned j;
-        for(j=0;j<8;j++)mzPadSlots[j]=0;
-        for(j=0;j<9;j++){mzPadFrames[j]=0;mzPadAge[j]=255;}
-        mzPadEpoch=0;
+        for (j = 0; j < 8; j++)
+            mzPadSlots[j] = 0;
+        for (j = 0; j < 9; j++) {
+            mzPadFrames[j] = 0;
+            mzPadAge[j] = 255;
+        }
+        mzPadEpoch = 0;
     }
 #endif
 
@@ -1151,8 +1219,8 @@ void Install_IGR(void)
     Pad_Data.combo_type = 0x00;
     Pad_Data.prev_frame = 0x00;
 #ifdef MAIZO_IGR_MENU
-    MaizoIgrWaitRelease=0;
-    mzPowerLatched=0;
+    MaizoIgrWaitRelease = 0;
+    mzPowerLatched = 0;
 #endif
 
     // Do not create the polling thread more than once.
@@ -1215,11 +1283,12 @@ static int Hook_scePadPortOpen(int port, int slot, void *addr)
 
     // Install IGR with libpad1 parameters
 #ifdef MAIZO_IGR_MENU
-    if (ret>0 && (unsigned)port<2 && (unsigned)slot<4 && addr) {
-        if(IGR_Thread_ID<0)Install_IGR();
+    if (ret > 0 && (unsigned)port < 2 && (unsigned)slot < 4 && addr) {
+        if (IGR_Thread_ID < 0)
+            Install_IGR();
         Set_libpad_Params(addr);
-        mzPadSlots[port*4+slot]=addr;
-        mzPadAge[port*4+slot]=255;
+        mzPadSlots[port * 4 + slot] = addr;
+        mzPadAge[port * 4 + slot] = 255;
     }
 #else
     if (port == 0 && slot == 0) {
@@ -1246,11 +1315,13 @@ static int Hook_scePad2CreateSocket(pad2socketparam_t *SocketParam, void *addr)
 
     // Install IGR with libpad2 parameters
 #ifdef MAIZO_IGR_MENU
-    if(addr && (!SocketParam || ((unsigned)SocketParam->port<2 && (unsigned)SocketParam->slot<4))){
-        unsigned k=SocketParam?SocketParam->port*4+SocketParam->slot:0;
-        if(IGR_Thread_ID<0)Install_IGR();
+    if (addr && (!SocketParam || ((unsigned)SocketParam->port < 2 && (unsigned)SocketParam->slot < 4))) {
+        unsigned k = SocketParam ? SocketParam->port * 4 + SocketParam->slot : 0;
+        if (IGR_Thread_ID < 0)
+            Install_IGR();
         Set_libpad_Params(addr);
-        mzPadSlots[k]=addr;mzPadAge[k]=255;
+        mzPadSlots[k] = addr;
+        mzPadAge[k] = 255;
     }
 #else
     if ((SocketParam == NULL) || (SocketParam->port == 0 && SocketParam->slot == 0)) {
@@ -1286,15 +1357,16 @@ int Install_PadOpen_Hook(u32 mem_start, u32 mem_end, int mode)
     /* Pad reopen is common at loading boundaries. If the installed
      * original still matches its exact signature, do not search 31 MiB
      * of game RAM or replace its pointer with another library copy. */
-    if(mode==PADOPEN_CHECK){
-        u32 original=Pad_Data.libpad==IGR_LIBPAD?(u32)scePadPortOpen:(u32)scePad2CreateSocket;
-        for(i=0;i<NB_PADOPEN_PATTERN;i++){
-            unsigned size=padopen_patterns[i].size;
-            if(Pad_Data.libpad==padopen_patterns[i].type &&
-               Pad_Data.libversion==padopen_patterns[i].version &&
-               original>=mem_start && original<mem_end && size<=mem_end-original &&
-               find_pattern_with_mask((u32 *)original,size,padopen_patterns[i].pattern,
-                                      padopen_patterns[i].mask,size))return 0;
+    if (mode == PADOPEN_CHECK) {
+        u32 original = Pad_Data.libpad == IGR_LIBPAD ? (u32)scePadPortOpen : (u32)scePad2CreateSocket;
+        for (i = 0; i < NB_PADOPEN_PATTERN; i++) {
+            unsigned size = padopen_patterns[i].size;
+            if (Pad_Data.libpad == padopen_patterns[i].type &&
+                Pad_Data.libversion == padopen_patterns[i].version &&
+                original >= mem_start && original < mem_end && size <= mem_end - original &&
+                find_pattern_with_mask((u32 *)original, size, padopen_patterns[i].pattern,
+                                       padopen_patterns[i].mask, size))
+                return 0;
         }
     }
 #endif
@@ -1303,8 +1375,9 @@ int Install_PadOpen_Hook(u32 mem_start, u32 mem_end, int mode)
     for (i = 0; i < NB_PADOPEN_PATTERN; i++) {
 #ifdef MAIZO_IGR_MENU
         /* CHECK must not switch the installed wrapper to another ABI. */
-        if(mode==PADOPEN_CHECK && (Pad_Data.libpad!=padopen_patterns[i].type ||
-           Pad_Data.libversion!=padopen_patterns[i].version))continue;
+        if (mode == PADOPEN_CHECK && (Pad_Data.libpad != padopen_patterns[i].type ||
+                                      Pad_Data.libversion != padopen_patterns[i].version))
+            continue;
 #endif
         ptr = (u32 *)mem_start;
         while (ptr) {

@@ -23,7 +23,8 @@
 #define MAIZO_MIN_UNIX  1735689600UL /* Jan 2025, reject unset PS2 clock. */
 #define MAIZO_MAX_UNIX  2145916800UL /* Jan 2038, stay within time_t. */
 
-struct maizo_store_tls {
+struct maizo_store_tls
+{
     int fd;
     br_ssl_client_context client;
     br_x509_minimal_context validator;

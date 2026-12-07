@@ -100,7 +100,7 @@ static int maizoProfilesLoaded;
 static int maizoIgrStreamSony;
 static int mzSonyStream(int type)
 {
-    return maizoIgrStreamSony&&(type==DS3||type==DS4);
+    return maizoIgrStreamSony && (type == DS3 || type == DS4);
 }
 void ds34usb_set_profiles(const unsigned char *profiles)
 {
@@ -727,13 +727,13 @@ static void hid_stream_thread(void *arg)
                  * so its input buffer is never overwritten concurrently. */
                 if (hid_stream_result[pad] == USB_RC_OK &&
                     bytes > 0 && bytes <= MAX_BUFFER_SIZE &&
-                    (device->type!=DS3||bytes>=(int)sizeof(struct ds3report)+2) &&
-                    (device->type!=DS4||bytes>=(int)sizeof(struct ds4report))) {
+                    (device->type != DS3 || bytes >= (int)sizeof(struct ds3report) + 2) &&
+                    (device->type != DS4 || bytes >= (int)sizeof(struct ds4report))) {
                     CpuSuspendIntr(&oldstate);
-                    u16 oldButtons=device->ds2.nButtonState;
+                    u16 oldButtons = device->ds2.nButtonState;
                     readReport(hid_stream_buffers[pad], bytes, pad);
-                    if(mzSonyStream(device->type))
-                        hid_pending[pad]|=maizohid_press_edges(oldButtons,device->ds2.nButtonState);
+                    if (mzSonyStream(device->type))
+                        hid_pending[pad] |= maizohid_press_edges(oldButtons, device->ds2.nButtonState);
                     CpuResumeIntr(oldstate);
                 }
                 hid_stream_state[pad] = 0;
@@ -747,7 +747,7 @@ static void hid_stream_thread(void *arg)
             hid_stream_state[pad] = 1;
             ret = UsbInterruptTransfer(device->interruptEndp,
                                        hid_stream_buffers[pad],
-                                       mzSonyStream(device->type)?MAX_BUFFER_SIZE:device->hid_packet_size,
+                                       mzSonyStream(device->type) ? MAX_BUFFER_SIZE : device->hid_packet_size,
                                        hid_stream_callback, (void *)token);
             if (ret != USB_RC_OK)
                 hid_stream_state[pad] = 0;
@@ -803,15 +803,16 @@ static void hid_copy_snapshot(void *dst, int size, int port)
 }
 
 /* Non-destructive copy, no URB or game latch consumption. */
-int ds34usb_igr_snapshot(int port,u16 *keys)
+int ds34usb_igr_snapshot(int port, u16 *keys)
 {
-    int old,ok;
+    int old, ok;
     CpuSuspendIntr(&old);
-    ok=hid_stream_thread_id>0&&ds34pad[port].enabled&&(ds34pad[port].status&DS34USB_STATE_RUNNING)&&
-       (ds34pad[port].type==MAIZOHID||ds34pad[port].type==TWINHID||
-        ds34pad[port].type==MAIZOX360||ds34pad[port].type==MAIZO_KEYBOARD||mzSonyStream(ds34pad[port].type));
-    if(ok)*keys=(u16)mzPadMenuAnalog((u16)~(ds34pad[port].data[0]|ds34pad[port].data[1]<<8),
-                                    ds34pad[port].data[4],ds34pad[port].data[5]);
+    ok = hid_stream_thread_id > 0 && ds34pad[port].enabled && (ds34pad[port].status & DS34USB_STATE_RUNNING) &&
+         (ds34pad[port].type == MAIZOHID || ds34pad[port].type == TWINHID ||
+          ds34pad[port].type == MAIZOX360 || ds34pad[port].type == MAIZO_KEYBOARD || mzSonyStream(ds34pad[port].type));
+    if (ok)
+        *keys = (u16)mzPadMenuAnalog((u16) ~(ds34pad[port].data[0] | ds34pad[port].data[1] << 8),
+                                     ds34pad[port].data[4], ds34pad[port].data[5]);
     CpuResumeIntr(old);
     return ok;
 }
@@ -843,11 +844,12 @@ int ds34usb_get_data(u8 *dst, int size, int port)
         CpuResumeIntr(oldstate);
         /* Keep the established output path, independent of the input
          * URB. No additional input transfer from the SIO2 caller. */
-        if(mzSonyStream(ds34pad[port].type)&&ds34pad[port].update_rum){
+        if (mzSonyStream(ds34pad[port].type) && ds34pad[port].update_rum) {
             WaitSema(ds34pad[port].sema);
-            cmdret=LEDRumble(ds34pad[port].oldled,ds34pad[port].lrum,ds34pad[port].rrum,port);
-            if(cmdret==USB_RC_OK)TransferWait(ds34pad[port].cmd_sema);
-            ds34pad[port].update_rum=0;
+            cmdret = LEDRumble(ds34pad[port].oldled, ds34pad[port].lrum, ds34pad[port].rrum, port);
+            if (cmdret == USB_RC_OK)
+                TransferWait(ds34pad[port].cmd_sema);
+            ds34pad[port].update_rum = 0;
             SignalSema(ds34pad[port].sema);
         }
         return ret;
@@ -955,7 +957,7 @@ int ds34usb_get_model(int port)
 int ds34usb_init(u8 pads, u8 options)
 {
     int pad;
-    maizoIgrStreamSony=!!(options&2);
+    maizoIgrStreamSony = !!(options & 2);
 
     if (!maizoProfilesLoaded)
         maizoDefaultProfiles(maizoProfiles);

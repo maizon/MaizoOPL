@@ -3,10 +3,11 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "maizo_igr_gsm_layout.h"
-struct gsm_flags {
+struct gsm_flags
+{
     uint32_t dx_offset, dy_offset;
     uint8_t adaptation, pmode, smode1, smode2, srfsh, synch, syncv,
-            dispfb, display, field, gs576;
+        dispfb, display, field, gs576;
 } __attribute__((packed));
 int main(void)
 {

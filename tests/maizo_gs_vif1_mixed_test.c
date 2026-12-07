@@ -28,10 +28,10 @@ int main(void)
 
     policy.aa1 = MZ_GS_FORCE_ON;
     memset(b, 0, sizeof(b));
-    code(b, 0, (0x01u << 24) | 0x0101u); /* STCYCL CL1 WL1 */
+    code(b, 0, (0x01u << 24) | 0x0101u);             /* STCYCL CL1 WL1 */
     code(b, 4, (0x6cu << 24) | (1u << 16) | 0x3fcu); /* UNPACK V4_32x1 */
-    memset(b + 8, 0xa5, 16); /* Keep opaque VU data byte-for-byte */
-    code(b, 24, (0x14u << 24) | 0x12u); /* MSCAL, not a PATH1 hook */
+    memset(b + 8, 0xa5, 16);                         /* Keep opaque VU data byte-for-byte */
+    code(b, 24, (0x14u << 24) | 0x12u);              /* MSCAL, not a PATH1 hook */
     code(b, 28, (0x50u << 24) | 2u);
     gif_prim(b, 32, tri);
     code(b, 64, (0x30u << 24)); /* STROW: 4x32 bits opaque */
@@ -39,8 +39,7 @@ int main(void)
     code(b, 84, (0x51u << 24) | 2u);
     gif_prim(b, 88, tri);
     memcpy(snapshot, b, 128);
-    assert(mzGsDmaPatchVif1Mixed(b, 128, &policy, &guard, &state, &metrics)
-           == MZ_GS_DMA_OK);
+    assert(mzGsDmaPatchVif1Mixed(b, 128, &policy, &guard, &state, &metrics) == MZ_GS_DMA_OK);
     assert(mzGifRead64(b + 48) == (tri | 128ULL));
     assert(mzGifRead64(b + 104) == (tri | 128ULL));
     assert(!memcmp(b, snapshot, 48));
@@ -57,8 +56,7 @@ int main(void)
     code(b, 72, (0x50u << 24) | 2u);
     gif_prim(b, 76, tri);
     memcpy(snapshot, b, 112);
-    assert(mzGsDmaPatchVif1Mixed(b, 112, &policy, &guard, &state, &metrics)
-           == MZ_GS_DMA_OK);
+    assert(mzGsDmaPatchVif1Mixed(b, 112, &policy, &guard, &state, &metrics) == MZ_GS_DMA_OK);
     assert(mzGifRead64(b + 92) == (tri | 128ULL));
     assert(!memcmp(b, snapshot, 92));
 
@@ -70,8 +68,7 @@ int main(void)
     code(b, 20, (0x50u << 24) | 2u);
     gif_prim(b, 24, tri);
     memcpy(snapshot, b, 64);
-    assert(mzGsDmaPatchVif1Mixed(b, 64, &policy, &guard, &state, &metrics)
-           == MZ_GS_DMA_UNSUPPORTED);
+    assert(mzGsDmaPatchVif1Mixed(b, 64, &policy, &guard, &state, &metrics) == MZ_GS_DMA_UNSUPPORTED);
     assert(!memcmp(b, snapshot, 64));
 
     /* A late invalid DIRECT payload must not partially edit first GIF. */
@@ -82,8 +79,7 @@ int main(void)
     gif_prim(b, 52, tri);
     mzGifWrite64(b + 52, 3ULL | (1ULL << 15) | (2ULL << 58));
     memcpy(snapshot, b, 96);
-    assert(mzGsDmaPatchVif1Mixed(b, 96, &policy, &guard, &state, &metrics)
-           == MZ_GS_DMA_BAD_PACKET);
+    assert(mzGsDmaPatchVif1Mixed(b, 96, &policy, &guard, &state, &metrics) == MZ_GS_DMA_BAD_PACKET);
     assert(!memcmp(b, snapshot, 96));
 
     /* Validate fixed-size STMASK, STROW, MPG before the next DIRECT. */
@@ -96,15 +92,13 @@ int main(void)
     memset(b + 32, 0x5a, 16);
     code(b, 48, (0x50u << 24) | 2u);
     gif_prim(b, 52, tri);
-    assert(mzGsDmaPatchVif1Mixed(b, 96, &policy, &guard, &state, &metrics)
-           == MZ_GS_DMA_OK);
+    assert(mzGsDmaPatchVif1Mixed(b, 96, &policy, &guard, &state, &metrics) == MZ_GS_DMA_OK);
     assert(mzGifRead64(b + 68) == (tri | 128ULL));
 
     /* Interrupt/stall and truncated MPG cases refuse without writes. */
     code(b, 48, (0xd0u << 24) | 2u);
     memcpy(snapshot, b, 96);
-    assert(mzGsDmaPatchVif1Mixed(b, 96, &policy, &guard, &state, &metrics)
-           == MZ_GS_DMA_UNSUPPORTED);
+    assert(mzGsDmaPatchVif1Mixed(b, 96, &policy, &guard, &state, &metrics) == MZ_GS_DMA_UNSUPPORTED);
     assert(!memcmp(b, snapshot, 96));
 
     memset(b, 0, sizeof(b));
@@ -112,8 +106,7 @@ int main(void)
     gif_prim(b, 16, tri);
     code(b, 48, (0x4au << 24) | (250u << 16));
     memcpy(snapshot, b, 64);
-    assert(mzGsDmaPatchVif1Mixed(b, 64, &policy, &guard, &state, &metrics)
-           == MZ_GS_DMA_BAD_PACKET);
+    assert(mzGsDmaPatchVif1Mixed(b, 64, &policy, &guard, &state, &metrics) == MZ_GS_DMA_BAD_PACKET);
     assert(!memcmp(b, snapshot, 64));
 
     /* No owned or idle channel: fail closed without changing the source. */
@@ -121,8 +114,7 @@ int main(void)
     code(b, 12, (0x50u << 24) | 2u);
     gif_prim(b, 16, tri);
     guard.channel_idle = 0;
-    assert(mzGsDmaPatchVif1Mixed(b, 48, &policy, &guard, &state, &metrics)
-           == MZ_GS_DMA_SKIPPED);
+    assert(mzGsDmaPatchVif1Mixed(b, 48, &policy, &guard, &state, &metrics) == MZ_GS_DMA_SKIPPED);
     assert(mzGifRead64(b + 32) == tri);
 
     /* Real GS register policy pass: one DIRECT carries FRAME, DIMX,
@@ -144,8 +136,7 @@ int main(void)
     mzGifWrite64(b + 88, MZ_GS_TEX1_1);
     mzGifWrite64(b + 96, 0ULL);
     mzGifWrite64(b + 104, MZ_GS_DTHE);
-    assert(mzGsDmaPatchVif1Mixed(b, 112, &policy, &guard, &state, &metrics)
-           == MZ_GS_DMA_OK);
+    assert(mzGsDmaPatchVif1Mixed(b, 112, &policy, &guard, &state, &metrics) == MZ_GS_DMA_OK);
     assert(mzGifRead64(b + 64) == (tri | 128ULL));
     assert(((mzGifRead64(b + 80) >> 6) & 7ULL) == 4ULL);
     assert((mzGifRead64(b + 80) & (1ULL << 5)) != 0);

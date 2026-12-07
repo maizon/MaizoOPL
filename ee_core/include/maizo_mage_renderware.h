@@ -22,16 +22,22 @@ static inline unsigned mzMageRwFilter(unsigned original, unsigned mode,
     if (original >= 3 && !mipmaps_known)
         return original;
     if (mode == MZ_GS_FORCE_OFF)
-        return original == 2 ? 1 : original == 4 ? 3 : original == 6 ? 5 : original;
+        return original == 2 ? 1 : original == 4 ? 3 :
+                               original == 6     ? 5 :
+                                                   original;
     if ((trilinear || mode == MZ_GS_TRILINEAR) && mipmaps_known && original >= 3)
         return 6;
-    return original == 1 ? 2 : original == 3 ? 4 : original == 5 ? 6 : original;
+    return original == 1 ? 2 : original == 3 ? 4 :
+                           original == 5     ? 6 :
+                                               original;
 }
 
 /* Per-option fallback chosen by the *verified* renderer, never inferred
  * from a DMA address or an engine-name string. Engine path wins; if the
  * pass cannot be classified as safe, neither method may alter it. */
-enum { MZ_MAGE_ORIGINAL, MZ_MAGE_ENGINE, MZ_MAGE_GIF };
+enum { MZ_MAGE_ORIGINAL,
+       MZ_MAGE_ENGINE,
+       MZ_MAGE_GIF };
 static inline unsigned mzMageDrawRoute(unsigned feature, unsigned engine_caps,
                                        unsigned gif_caps, int eligible)
 {

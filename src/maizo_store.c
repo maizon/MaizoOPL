@@ -27,10 +27,11 @@
 #include <arpa/inet.h>
 #include <strings.h>
 
-#define STORE_RX 16384
+#define STORE_RX         16384
 #define STORE_MAX_HEADER 4096
-#define STORE_MAX_APP (12 * 1024 * 1024)
-typedef struct {
+#define STORE_MAX_APP    (12 * 1024 * 1024)
+typedef struct
+{
     const char *id, *title, *category, *summary, *hash;
     unsigned int bytes;
     const char *credits, *license;
@@ -302,19 +303,22 @@ static void storeDraw(int selected, int downloading)
             rmDrawRect(53, 245, (u64)storeProgressBytes * 520 / storeProgressTotal, 10, MAIZO_ACCENT);
     } else {
         int visible = (height - 205) / 49;
-        if (visible < 2) visible = 2;
-        if (visible > 7) visible = 7;
+        if (visible < 2)
+            visible = 2;
+        if (visible > 7)
+            visible = 7;
         int first = (selected / visible) * visible;
         int last = first + visible;
-        if (last > STORE_ITEMS) last = STORE_ITEMS;
+        if (last > STORE_ITEMS)
+            last = STORE_ITEMS;
         for (int i = first; i < last; i++) {
             const store_app_t *app = &storeApps[i];
             char status[48];
             int y = 151 + (i - first) * 49;
             if (i == selected)
                 rmDrawRect(36, y, 566, 53, MAIZO_CARD);
-            snprintf(status, sizeof(status), "%s", storeInstalledMask[i] ? "INSTALADO" :
-                     storeOnline[i] ? "DISPONIVEL" : "OFFLINE");
+            snprintf(status, sizeof(status), "%s", storeInstalledMask[i] ? "INSTALADO" : storeOnline[i] ? "DISPONIVEL" :
+                                                                                                          "OFFLINE");
             fntRenderString(gTheme->fonts[0], 46, y + 4, ALIGN_NONE, 380, 24,
                             app->title, i == selected ? MAIZO_BRIGHT : MAIZO_TEXT);
             fntRenderString(gTheme->fonts[0], 46, y + 27, ALIGN_NONE, 410, 19,
@@ -333,7 +337,7 @@ static void storeDraw(int selected, int downloading)
     }
     fntRenderString(gTheme->fonts[0], 320, height - 37, ALIGN_CENTER, 618, 26,
                     downloading ? "VOLTAR: cancelar download" :
-                    "A instalar  L1/R1 paginas  TRIANGULO servidor  QUADRADO atualizar  B voltar",
+                                  "A instalar  L1/R1 paginas  TRIANGULO servidor  QUADRADO atualizar  B voltar",
                     MAIZO_MUTED);
     guiDrawControllerNotification();
     rmEndFrame();

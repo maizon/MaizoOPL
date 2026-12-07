@@ -163,7 +163,7 @@ static void Install_GSHandler(void)
     FlushCache(2);
     DI();
     Enable_GSBreakpoint();
-    gsInstalled=1;
+    gsInstalled = 1;
     EI();
 }
 
@@ -175,13 +175,13 @@ static void Remove_GSHandler(void)
 
     // Restore only the vector we installed, never replace a newer owner.
     ee_kmode_enter();
-    if(*(volatile u32 *)0x80000100 == MAKE_J((int)GSHandler) &&
-       *(volatile u32 *)0x80000104 == NOP){
+    if (*(volatile u32 *)0x80000100 == MAKE_J((int)GSHandler) &&
+        *(volatile u32 *)0x80000104 == NOP) {
         *(volatile u32 *)0x80000100 = KSEG_backup[0];
         *(volatile u32 *)0x80000104 = KSEG_backup[1];
     }
     ee_kmode_exit();
-    gsInstalled=0;
+    gsInstalled = 0;
     FlushCache(0);
     FlushCache(2);
     EI();
@@ -192,7 +192,7 @@ static void Remove_GSHandler(void)
 /*-------------------------------------------*/
 void EnableGSM(void)
 {
-    MaizoGsMonitorOnly=0;
+    MaizoGsMonitorOnly = 0;
     // Install Hook SetGsCrt
     Install_Hook_SetGsCrt();
     // Install Display Handler
@@ -205,9 +205,9 @@ void EnableGSM(void)
  */
 #ifdef MAIZO_IGR_MENU
 volatile u32 MaizoGsSeen;
-extern volatile u32 MaizoNativeMask,MaizoNativeFieldInvert;
-extern volatile u32 MaizoGsFilterMode,MaizoGs480iMode,MaizoGs480iArmed;
-static u32 mzSavedBpc,mzSavedDab,mzSavedDabm;
+extern volatile u32 MaizoNativeMask, MaizoNativeFieldInvert;
+extern volatile u32 MaizoGsFilterMode, MaizoGs480iMode, MaizoGs480iArmed;
+static u32 mzSavedBpc, mzSavedDab, mzSavedDabm;
 
 /* No GS debugging exception or syscall patch exists during ordinary
  * gameplay unless a user explicitly requests a native video override.
@@ -216,20 +216,31 @@ int EnableMaizoGsMonitor(void)
 {
     int i;
     u32 bpc;
-    volatile u8 *flags=(volatile u8 *)&GSMFlags;
-    if(gsInstalled)return MaizoGsMonitorOnly!=0;
-    int intr=DI();
+    volatile u8 *flags = (volatile u8 *)&GSMFlags;
+    if (gsInstalled)
+        return MaizoGsMonitorOnly != 0;
+    int intr = DI();
     ee_kmode_enter();
-    asm volatile("mfbpc %0\n\tsync.p":"=r"(bpc));
-    if(bpc&0xe0000000u){ee_kmode_exit();if(intr)EI();return 0;}
-    mzSavedBpc=bpc;
-    asm volatile("mfdab %0\n\tmfdabm %1\n\tsync.p":"=r"(mzSavedDab),"=r"(mzSavedDabm));
+    asm volatile("mfbpc %0\n\tsync.p"
+                 : "=r"(bpc));
+    if (bpc & 0xe0000000u) {
+        ee_kmode_exit();
+        if (intr)
+            EI();
+        return 0;
+    }
+    mzSavedBpc = bpc;
+    asm volatile("mfdab %0\n\tmfdabm %1\n\tsync.p"
+                 : "=r"(mzSavedDab), "=r"(mzSavedDabm));
     ee_kmode_exit();
-    if(intr)EI();
-    MaizoGsSeen=0;
-    for(i=0;i<11;i++)GSMSourceGSRegs[i]=0;
-    for(i=0;i<19;i++)flags[i]=0;
-    MaizoGsMonitorOnly=1;
+    if (intr)
+        EI();
+    MaizoGsSeen = 0;
+    for (i = 0; i < 11; i++)
+        GSMSourceGSRegs[i] = 0;
+    for (i = 0; i < 19; i++)
+        flags[i] = 0;
+    MaizoGsMonitorOnly = 1;
     Install_GSHandler(); /* vector is visible before syscall can rearm */
     Install_Hook_SetGsCrt();
     return 1;
@@ -237,21 +248,26 @@ int EnableMaizoGsMonitor(void)
 
 void MaizoGsMonitorEnd(int force)
 {
-    if(!gsInstalled||!MaizoGsMonitorOnly)return;
-    if(!force && (MaizoNativeMask||MaizoNativeFieldInvert||
-        MaizoGsFilterMode||MaizoGs480iMode||MaizoGs480iArmed))return;
+    if (!gsInstalled || !MaizoGsMonitorOnly)
+        return;
+    if (!force && (MaizoNativeMask || MaizoNativeFieldInvert ||
+                   MaizoGsFilterMode || MaizoGs480iMode || MaizoGs480iArmed))
+        return;
     DisableGSM();
     /* Restore the idle debug comparator state borrowed for capture. */
-    int intr=DI();
+    int intr = DI();
     ee_kmode_enter();
-    asm volatile("mtdab %0\n\tmtdabm %1\n\tsync.p\n\tmtbpc %2\n\tsync.p"::
-        "r"(mzSavedDab),"r"(mzSavedDabm),"r"(mzSavedBpc):"memory");
+    asm volatile("mtdab %0\n\tmtdabm %1\n\tsync.p\n\tmtbpc %2\n\tsync.p" ::
+                     "r"(mzSavedDab),
+                 "r"(mzSavedDabm), "r"(mzSavedBpc)
+                 : "memory");
     ee_kmode_exit();
-    if(intr)EI();
-    MaizoGsSeen=0;
-    if(force){
-        MaizoNativeMask=MaizoNativeFieldInvert=MaizoGsFilterMode=0;
-        MaizoGs480iMode=MaizoGs480iArmed=0;
+    if (intr)
+        EI();
+    MaizoGsSeen = 0;
+    if (force) {
+        MaizoNativeMask = MaizoNativeFieldInvert = MaizoGsFilterMode = 0;
+        MaizoGs480iMode = MaizoGs480iArmed = 0;
     }
 }
 #endif
@@ -261,12 +277,13 @@ void MaizoGsMonitorEnd(int force)
 /*--------------------------------------------*/
 void DisableGSM(void)
 {
-    if(!gsInstalled)return;
+    if (!gsInstalled)
+        return;
     // Disable trapping before changing the mode or restoring the vector.
     Remove_GSHandler();
-    if(GetSyscallHandler(__NR_SetGsCrt)==Hook_SetGsCrt)
+    if (GetSyscallHandler(__NR_SetGsCrt) == Hook_SetGsCrt)
         Remove_Hook_SetGsCrt();
-    MaizoGsMonitorOnly=0;
+    MaizoGsMonitorOnly = 0;
 }
 
 /*--------------------------------------------*/

@@ -15,18 +15,19 @@ extern u8 GSMFlags[19];
 extern u16 GSMSourceSetGsCrt[3];
 extern u16 GSMDestSetGsCrt[3];
 extern volatile u32 MaizoNativeMask;
-extern volatile u64 MaizoNativeSource[2],MaizoNativeTarget[2];
-extern volatile u32 MaizoGsMonitorOnly,MaizoNativeFieldInvert;
-extern volatile u32 MaizoGs480iMode,MaizoGs480iArmed;
+extern volatile u64 MaizoNativeSource[2], MaizoNativeTarget[2];
+extern volatile u32 MaizoGsMonitorOnly, MaizoNativeFieldInvert;
+extern volatile u32 MaizoGs480iMode, MaizoGs480iArmed;
 extern u32 MaizoGs480iOriginalFix;
 extern u64 MaizoGs480iOriginalSMODE2;
 extern volatile u32 MaizoGsFilterMode;
 extern volatile u32 MaizoGsFilterPrimary;
-extern volatile u32 MaizoGsFilterSourceEN,MaizoNativeSmoothMaxFBP;
+extern volatile u32 MaizoGsFilterSourceEN, MaizoNativeSmoothMaxFBP;
 extern volatile u64 MaizoGsFilterPMODE;
 extern volatile u64 MaizoGsFilterBaseFB;
 extern volatile u64 MaizoGsFilterBaseDisplay;
-typedef struct {
+typedef struct
+{
     mz_gs_shared_t *shared;
     __typeof__(g_ee_core_config) *p_g_ee_core_config;
     __typeof__(GSMSourceGSRegs) *p_GSMSourceGSRegs;

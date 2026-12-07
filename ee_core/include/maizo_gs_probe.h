@@ -15,7 +15,8 @@
 #include <stdint.h>
 #include <string.h>
 
-typedef struct {
+typedef struct
+{
     uint32_t samples;
     uint32_t path1_active;
     uint32_t path2_active;

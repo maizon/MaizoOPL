@@ -10,5 +10,5 @@
 void mzGsAutoEligible(int exclusive);
 /* One-shot declaration of immutable chain ranges. Valid until the next
  * chain submission; the caller must keep all ranges alive. */
-void mzGsAutoChainEligible(const mz_chain_range_t *ranges,size_t count);
+void mzGsAutoChainEligible(const mz_chain_range_t *ranges, size_t count);
 #endif

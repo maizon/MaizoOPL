@@ -39,15 +39,17 @@ enum {
     MZ_GS_PATH3_GIF_DMA = 3
 };
 
-typedef struct {
+typedef struct
+{
     uint8_t path;
     uint8_t caller_owns_buffer;
-    uint8_t channel_idle;    /* caller-proven, never guessed by this API */
+    uint8_t channel_idle;       /* caller-proven, never guessed by this API */
     uint8_t chain_tag_transfer; /* CHCR.TTE */
     uint8_t source_is_scratchpad;
 } mz_gs_dma_guard_t;
 
-typedef struct {
+typedef struct
+{
     uint32_t submitted;
     uint32_t accepted;
     uint32_t refused;
@@ -61,8 +63,8 @@ static inline int mzGsDmaPolicyEnabled(const mz_gs_gif_policy_t *p)
 }
 
 static inline int mzGsDmaGuardOK(const void *buffer, size_t len,
-                                const mz_gs_gif_policy_t *policy,
-                                const mz_gs_dma_guard_t *guard)
+                                 const mz_gs_gif_policy_t *policy,
+                                 const mz_gs_dma_guard_t *guard)
 {
     if (!buffer || !policy || !guard || len == 0 ||
         len > (1u << 20) || (len & 15u))
@@ -108,10 +110,10 @@ static inline void mzGsDmaRecord(mz_gs_dma_metrics_t *metrics,
 }
 
 static inline int mzGsDmaPatchNormal(void *buffer, size_t len,
-                                    const mz_gs_gif_policy_t *policy,
-                                    const mz_gs_dma_guard_t *guard,
-                                    mz_gs_gif_state_t *state,
-                                    mz_gs_dma_metrics_t *metrics)
+                                     const mz_gs_gif_policy_t *policy,
+                                     const mz_gs_dma_guard_t *guard,
+                                     mz_gs_gif_state_t *state,
+                                     mz_gs_dma_metrics_t *metrics)
 {
     mz_gs_gif_stats_t stats;
     int result = mzGsDmaGuardOK(buffer, len, policy, guard);
@@ -131,10 +133,10 @@ static inline int mzGsDmaPatchNormal(void *buffer, size_t len,
  * payloads. Caller must provide a writable region containing ALL tag data.
  * Two full passes prevent half-application if the final tag is malformed. */
 static inline int mzGsDmaPatchInlineChain(void *chain, size_t chain_bytes,
-                                         const mz_gs_gif_policy_t *policy,
-                                         const mz_gs_dma_guard_t *guard,
-                                         mz_gs_gif_state_t *state,
-                                         mz_gs_dma_metrics_t *metrics)
+                                          const mz_gs_gif_policy_t *policy,
+                                          const mz_gs_dma_guard_t *guard,
+                                          mz_gs_gif_state_t *state,
+                                          mz_gs_dma_metrics_t *metrics)
 {
     static const mz_gs_gif_policy_t keep = {0, 0, 0, 0};
     mz_gs_gif_state_t snapshot, probe;
@@ -176,7 +178,7 @@ static inline int mzGsDmaPatchInlineChain(void *chain, size_t chain_bytes,
             if (chunk) {
                 memset(&local, 0, sizeof(local));
                 if (mzGifApplyFilters(bytes + at, chunk,
-                          pass == 0 ? &keep : policy, &probe, &local) != 0) {
+                                      pass == 0 ? &keep : policy, &probe, &local) != 0) {
                     status = MZ_GS_DMA_BAD_PACKET;
                     goto done;
                 }
@@ -267,7 +269,7 @@ static inline int mzGsDmaPatchVif1Stream(void *buffer, size_t len,
             }
             memcpy(&code, bytes + at, sizeof(code));
             if (!code) {
-                at += sizeof(code);  /* VIF NOP padding */
+                at += sizeof(code); /* VIF NOP padding */
                 continue;
             }
             opcode = (unsigned int)(code >> 24);
@@ -286,7 +288,7 @@ static inline int mzGsDmaPatchVif1Stream(void *buffer, size_t len,
             payload = (size_t)qwc * 16u;
             memset(&local, 0, sizeof(local));
             result = mzGifApplyFilters(bytes + at + 4u, payload,
-                           pass == 0 ? &keep : policy, &current, &local);
+                                       pass == 0 ? &keep : policy, &current, &local);
             if (result != MZ_GS_DMA_OK) {
                 result = MZ_GS_DMA_BAD_PACKET;
                 goto done;
@@ -333,10 +335,11 @@ static inline int mzGsDmaPatchVif1Direct(void *buffer, size_t len,
  * GIF lists spanning multiple DMAtags and REF(S) stall chains are rejected.
  * Caller must FlushCache(0) for ALL changed memory before launching DMA.
  */
-typedef struct {
-    uint32_t dma_address;   /* Address encoded in the DMA REF/REFE tag */
-    void *owned_buffer;     /* Proven caller-owned EE buffer, not a VU pointer */
-    size_t buffer_bytes;    /* At least the REF QWC * 16 bytes */
+typedef struct
+{
+    uint32_t dma_address; /* Address encoded in the DMA REF/REFE tag */
+    void *owned_buffer;   /* Proven caller-owned EE buffer, not a VU pointer */
+    size_t buffer_bytes;  /* At least the REF QWC * 16 bytes */
 } mz_gs_dma_owned_ref_t;
 
 /* Explicitly reject any aliasing between the chain and referenced buffers,
@@ -394,7 +397,7 @@ static inline int mzGsDmaPatchTrustedRefs(
     }
     /* Even one REF with an unknown address fails closed. */
     if (!state || !mzGsDmaTrustedRegionsValid(chain, chain_bytes,
-                                               regions, region_count)) {
+                                              regions, region_count)) {
         mzGsDmaRecord(metrics, MZ_GS_DMA_UNSUPPORTED, NULL);
         return MZ_GS_DMA_UNSUPPORTED;
     }

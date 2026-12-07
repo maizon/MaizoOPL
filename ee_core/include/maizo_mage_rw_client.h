@@ -8,7 +8,7 @@
 #include "maizo_mage_renderware.h"
 
 static inline unsigned mzMageRwLiveFilter(unsigned original, int world_texture,
-                                           int mipmaps_known)
+                                          int mipmaps_known)
 {
     if (!mzGsShared || !mzGsShared->enabled)
         return original;
@@ -28,14 +28,16 @@ static inline int mzMageRwSendFallback(
     mz_gs_submit_fn submit, mz_gs_flush_fn flush, void *ctx)
 {
     void *selected = (void *)original;
-    if (!submit || !original) return MZ_GS_DMA_BAD_PACKET;
+    if (!submit || !original)
+        return MZ_GS_DMA_BAD_PACKET;
     if (mzGsShared && mzGsShared->enabled && eligible && flush) {
         unsigned int mask = gif_supported & ~engine_handled & MZ_DRAW_ALL;
         if (mask)
             mzGsRuntimeStageShadowMasked(type, original, scratch, capacity,
-                                          bytes, guard, &selected, mask);
+                                         bytes, guard, &selected, mask);
     }
-    if (selected != original) flush(ctx, selected, bytes);
+    if (selected != original)
+        flush(ctx, selected, bytes);
     return submit(ctx, selected, bytes);
 }
 #endif

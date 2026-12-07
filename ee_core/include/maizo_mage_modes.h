@@ -7,8 +7,10 @@ static inline unsigned mzMageModes(unsigned v)
 {
     v &= 1023u;
     /* AA1 3 = adaptive, scoped opaque geometry. */
-    if (((v >> 4) & 3u) == 3u) v &= ~(3u << 4);
-    if (((v >> 8) & 3u) == 3u) v &= ~(3u << 8);
+    if (((v >> 4) & 3u) == 3u)
+        v &= ~(3u << 4);
+    if (((v >> 8) & 3u) == 3u)
+        v &= ~(3u << 8);
     return v;
 }
 static inline unsigned mzMageModesForCaps(unsigned v, unsigned caps)
@@ -16,7 +18,8 @@ static inline unsigned mzMageModesForCaps(unsigned v, unsigned caps)
     unsigned result = 0;
     v = mzMageModes(v);
     for (unsigned i = 0; i < 5; i++)
-        if (caps & (1u << i)) result |= v & (3u << (2u * i));
+        if (caps & (1u << i))
+            result |= v & (3u << (2u * i));
     return result;
 }
 #endif

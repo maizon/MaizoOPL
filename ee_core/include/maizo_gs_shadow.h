@@ -26,11 +26,14 @@ static inline int mzGsRuntimeStageShadowMasked(
     mz_gs_gif_policy_t policy;
     int status;
 
-    if (!dma_source || !original) return MZ_GS_DMA_BAD_PACKET;
+    if (!dma_source || !original)
+        return MZ_GS_DMA_BAD_PACKET;
     *dma_source = (void *)original;
-    if (!mzGsRuntimeCaps()) return MZ_GS_DMA_SKIPPED;
+    if (!mzGsRuntimeCaps())
+        return MZ_GS_DMA_SKIPPED;
     mzGsRuntimeGetPolicyMasked(&policy, mask);
-    if (!mzGsDmaPolicyEnabled(&policy)) return MZ_GS_DMA_SKIPPED;
+    if (!mzGsDmaPolicyEnabled(&policy))
+        return MZ_GS_DMA_SKIPPED;
 
     if (!guard || !guard->caller_owns_buffer || !guard->channel_idle ||
         guard->chain_tag_transfer || guard->source_is_scratchpad)
@@ -70,6 +73,6 @@ static inline int mzGsRuntimeStageShadow(
     void **dma_source)
 {
     return mzGsRuntimeStageShadowMasked(submit_type, original, scratch,
-        scratch_capacity, bytes, guard, dma_source, MZ_DRAW_ALL);
+                                        scratch_capacity, bytes, guard, dma_source, MZ_DRAW_ALL);
 }
 #endif

@@ -79,12 +79,13 @@ void sysLoadElf(char *filename, int argc, char **argv)
     int r;
     t_ExecData elf;
 #ifdef MAIZO_IGR_RESTORE
-    mzRestoreTransition|=2u;
+    mzRestoreTransition |= 2u;
 #endif
 #ifdef MAIZO_IGR_MENU
     /* No native capture or previous title video override may leak
      * into an ELF transition. Explicit legacy GSM remains untouched. */
-    if(!config->EnableGSMOp)MaizoGsMonitorEnd(1);
+    if (!config->EnableGSMOp)
+        MaizoGsMonitorEnd(1);
 #endif
 
     SifInitRpc(0);
@@ -148,7 +149,7 @@ void sysLoadElf(char *filename, int argc, char **argv)
 
         DPRINTF("t_loadElf: executing...\n");
 #ifdef MAIZO_IGR_RESTORE
-        mzRestoreTransition&=~2u;
+        mzRestoreTransition &= ~2u;
 #endif
         CleanExecPS2((void *)elf.epc, (void *)elf.gp, argc, argv);
     }

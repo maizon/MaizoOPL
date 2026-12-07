@@ -163,7 +163,7 @@ int New_Reset_Iop(const char *arg, int arglen)
 {
     USE_LOCAL_EECORE_CONFIG;
 #ifdef MAIZO_IGR_RESTORE
-    mzRestoreTransition|=1u;
+    mzRestoreTransition |= 1u;
 #endif
     DPRINTF("New_Reset_Iop start!\n");
     if (EnableDebug)
@@ -216,29 +216,29 @@ int New_Reset_Iop(const char *arg, int arglen)
         memcpy(args_for_pademu + 8, config->MaizoBtPair, 23);
         memcpy(args_for_pademu + 31, config->MaizoInputProfiles, 32);
 #ifdef MAIZO_IGR_MENU
-        u32 address=0;
-        if(config->EnableMaizoIgrMenu){
-            volatile u32 *mb=(volatile u32 *)UNCACHED_SEG(MaizoPadMailbox);
-            mb[0]=mb[1]=mb[2]=mb[3]=0;
-            address=(u32)MaizoPadMailbox&0x1fffffffu;
-            args_for_pademu[2]|=0x80;
+        u32 address = 0;
+        if (config->EnableMaizoIgrMenu) {
+            volatile u32 *mb = (volatile u32 *)UNCACHED_SEG(MaizoPadMailbox);
+            mb[0] = mb[1] = mb[2] = mb[3] = 0;
+            address = (u32)MaizoPadMailbox & 0x1fffffffu;
+            args_for_pademu[2] |= 0x80;
         }
-        memcpy(args_for_pademu+63,&address,4);
+        memcpy(args_for_pademu + 63, &address, 4);
 #endif
         LoadOPLModule(OPL_MODULE_ID_PADEMU, 0, sizeof(args_for_pademu), args_for_pademu);
     }
 #endif
 
-    #ifdef MAIZO_IGR_RESTORE
-    mzRestoreLink(iop_reboot_count>=2 && config->EnableMaizoIgrMenu);
-    #endif
+#ifdef MAIZO_IGR_RESTORE
+    mzRestoreLink(iop_reboot_count >= 2 && config->EnableMaizoIgrMenu);
+#endif
     DPRINTF("Exiting services...\n");
     SifExitIopHeap();
     LoadFileExit();
     SifExitRpc();
 
 #ifdef MAIZO_IGR_RESTORE
-    mzRestoreTransition&=~1u;
+    mzRestoreTransition &= ~1u;
 #endif
     DPRINTF("New_Reset_Iop complete!\n");
     // we have 4 SifSetReg calls to skip in ELF's SifResetIop, not when we use it ourselves

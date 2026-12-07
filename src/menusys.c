@@ -1778,24 +1778,27 @@ void menuHandleInputMenu()
                 enabled = enabled && consent;
                 if (enabled) {
                     if (guiMsgBox("MAIZO In-Game PRO e experimental e pode "
-                                  "travar alguns jogos. Desativar?", 1, NULL)) {
+                                  "travar alguns jogos. Desativar?",
+                                  1, NULL)) {
                         configSetInt(cfg, "maizo_igr_menu", 0);
                         if (!saveConfig(CONFIG_OPL, 0)) {
                             configSetInt(cfg, "maizo_igr_menu", 1);
-                            guiMsgBox("Nao foi possivel salvar. O recurso continua ligado.",0,NULL);
+                            guiMsgBox("Nao foi possivel salvar. O recurso continua ligado.", 0, NULL);
                         }
                         menuInitMainMenu();
                     }
                 } else {
                     guiMsgBox("MAIZO In-Game PRO vem desativado por seguranca. "
-                              "Para aceitar os riscos e ativar, use o Setup Dash.",0,NULL);
+                              "Para aceitar os riscos e ativar, use o Setup Dash.",
+                              0, NULL);
                     guiShowSetupDash(0);
                     menuInitMainMenu();
                 }
             }
 #else
             guiMsgBox("Menu In-Game completo reservado para build de teste. "
-                      "Nucleo de jogos protegido.", 0, NULL);
+                      "Nucleo de jogos protegido.",
+                      0, NULL);
 #endif
         } else if (id == MENU_FILE_MANAGER) {
             if (menuCheckParentalLock() == 0)

@@ -56,8 +56,7 @@ int main(void)
     memcpy(refcopy, refdata, 32);
     refs[0].dma_address = 0x5000u;
     assert(mzGsDmaPatchTrustedRefs(chain, 64, refs, 1,
-                                   &policy, &guard, &state, &metrics)
-                                   == MZ_GS_DMA_UNSUPPORTED);
+                                   &policy, &guard, &state, &metrics) == MZ_GS_DMA_UNSUPPORTED);
     assert(!memcmp(snapshot, chain, 64));
     assert(!memcmp(refcopy, refdata, 32));
 
@@ -69,8 +68,7 @@ int main(void)
     refs[1].owned_buffer = refdata + 16;
     refs[1].buffer_bytes = 32u;
     assert(mzGsDmaPatchTrustedRefs(chain, 64, refs, 2,
-                                   &policy, &guard, &state, &metrics)
-                                   == MZ_GS_DMA_UNSUPPORTED);
+                                   &policy, &guard, &state, &metrics) == MZ_GS_DMA_UNSUPPORTED);
     assert(!memcmp(snapshot, chain, 64));
     assert(!memcmp(refcopy, refdata, 32));
 
@@ -78,22 +76,19 @@ int main(void)
     refs[1].dma_address = 0x4000u;
     refs[1].owned_buffer = refdata + 32;
     assert(mzGsDmaPatchTrustedRefs(chain, 64, refs, 2,
-                                   &policy, &guard, &state, &metrics)
-                                   == MZ_GS_DMA_UNSUPPORTED);
+                                   &policy, &guard, &state, &metrics) == MZ_GS_DMA_UNSUPPORTED);
 
     /* A reference to a tag-chain payload would make a two-pass commit unsafe. */
     refs[0].owned_buffer = chain + 32;
     refs[0].buffer_bytes = 32u;
     assert(mzGsDmaPatchTrustedRefs(chain, 64, refs, 1,
-                                   &policy, &guard, &state, &metrics)
-                                   == MZ_GS_DMA_UNSUPPORTED);
+                                   &policy, &guard, &state, &metrics) == MZ_GS_DMA_UNSUPPORTED);
 
     /* Guard rails: never edit a packet while its DMA channel is active. */
     refs[0].owned_buffer = refdata;
     guard.channel_idle = 0;
     assert(mzGsDmaPatchTrustedRefs(chain, 64, refs, 1,
-                                   &policy, &guard, &state, &metrics)
-                                   == MZ_GS_DMA_SKIPPED);
+                                   &policy, &guard, &state, &metrics) == MZ_GS_DMA_SKIPPED);
     guard.channel_idle = 1;
 
     /* PATH1 allows only a cooperative EE staging packet BEFORE VU1 upload. */

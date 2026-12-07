@@ -852,23 +852,30 @@ void sbCreateFolders(const char *path, int createDiscImgFolders)
 
 int sbLoadCheats(const char *path, const char *file, const char *title, config_set_t *configSet)
 {
-    int requested=GetCheatsEnabled();
+    int requested = GetCheatsEnabled();
 #ifdef MAIZO_IGR_MENU
-    int menu=1;
-    configGetInt(configGetByType(CONFIG_OPL),"maizo_igr_menu",&menu);
-    if(!requested&&!menu){cheatDisableLaunch();return 0;}
+    int menu = 1;
+    configGetInt(configGetByType(CONFIG_OPL), "maizo_igr_menu", &menu);
+    if (!requested && !menu) {
+        cheatDisableLaunch();
+        return 0;
+    }
 #else
-    if(!requested)return 0;
+    if (!requested)
+        return 0;
 #endif
     int result = load_game_cheats(path, file, title);
     if (result < 0) {
         cheatDisableLaunch();
-        return requested?result:0;
+        return requested ? result : 0;
     }
 #ifdef MAIZO_IGR_MENU
     /* Preload names even when cheats were not enabled in the frontend.
      * Never install a master hook without the user's existing approval. */
-    if(!requested){cheatDisableEngine();return 0;}
+    if (!requested) {
+        cheatDisableEngine();
+        return 0;
+    }
 #endif
     if (cheatDatabaseMatch() > 0) {
         char saved[16] = {0};

@@ -104,31 +104,37 @@ void EnableCheats(void)
 {
     // Setup Cheats
 #ifdef MAIZO_IGR_MENU
-    MaizoCheatPaused=MaizoCheatHookActive=0;
+    MaizoCheatPaused = MaizoCheatHookActive = 0;
 #endif
     SetupCheats();
 #ifdef MAIZO_IGR_MENU
     USE_LOCAL_EECORE_CONFIG;
-    const mz_live_cheats_t *p=&config->MaizoLiveCheats;
-    MaizoLiveCount=MaizoLiveMask=0;
-    if(mzLiveCatalogOK(p)&&p->lines==(unsigned)numcodes&&numhooks>0){
+    const mz_live_cheats_t *p = &config->MaizoLiveCheats;
+    MaizoLiveCount = MaizoLiveMask = 0;
+    if (mzLiveCatalogOK(p) && p->lines == (unsigned)numcodes && numhooks > 0) {
         unsigned i;
-        for(i=0;i<p->lines;i++){
-            int span=mzLiveLineSpan(codelist[i*2],codelist[i*2+1]);
-            if(span<0||(unsigned)span>=p->lines-i||
-               p->owner[i]!=p->owner[i+(unsigned)span])break;
+        for (i = 0; i < p->lines; i++) {
+            int span = mzLiveLineSpan(codelist[i * 2], codelist[i * 2 + 1]);
+            if (span < 0 || (unsigned)span >= p->lines - i ||
+                p->owner[i] != p->owner[i + (unsigned)span])
+                break;
             /* All intermediate lines must belong to this group too. */
             unsigned j;
-            for(j=1;j<(unsigned)span;j++)
-                if(p->owner[i]!=p->owner[i+j])break;
-            if(j<(unsigned)span)break;
+            for (j = 1; j < (unsigned)span; j++)
+                if (p->owner[i] != p->owner[i + j])
+                    break;
+            if (j < (unsigned)span)
+                break;
         }
-        if(i==p->lines){
-            for(i=0;i<p->lines;i++)MaizoLiveOwner[i]=p->owner[i];
-            MaizoLiveMask=p->mask&((1u<<p->count)-1u);
-            MaizoLiveCount=p->count;
-        }else numcodes=0; /* never execute a rejected live catalog */
-    }else if(p->lines)numcodes=0; /* names-only preview never disables legacy engine */
+        if (i == p->lines) {
+            for (i = 0; i < p->lines; i++)
+                MaizoLiveOwner[i] = p->owner[i];
+            MaizoLiveMask = p->mask & ((1u << p->count) - 1u);
+            MaizoLiveCount = p->count;
+        } else
+            numcodes = 0; /* never execute a rejected live catalog */
+    } else if (p->lines)
+        numcodes = 0; /* names-only preview never disables legacy engine */
 #endif
     // Install Hook SetupThread
     Install_HookSetupThread();
@@ -141,8 +147,8 @@ void DisableCheats(void)
 {
     // Remove Hook SetupThread
 #ifdef MAIZO_IGR_MENU
-    MaizoCheatPaused=1;
-    MaizoLiveCount=MaizoLiveMask=MaizoCheatHookActive=0;
+    MaizoCheatPaused = 1;
+    MaizoLiveCount = MaizoLiveMask = MaizoCheatHookActive = 0;
 #endif
     Remove_HookSetupThread();
 }

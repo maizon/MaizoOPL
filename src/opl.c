@@ -2091,9 +2091,10 @@ int main(int argc, char *argv[])
 
     guiIntroLoop();
 #ifdef MAIZO_IGR_MENU
-    if(argc==2){
-        int saved=sysMaizoImportProfile(argv[1]);
-        if(saved)guiMsgBox(saved>0?"Perfil In-Game salvo.":"Falha ao salvar perfil In-Game.",1,NULL);
+    if (argc == 2) {
+        int saved = sysMaizoImportProfile(argv[1]);
+        if (saved)
+            guiMsgBox(saved > 0 ? "Perfil In-Game salvo." : "Falha ao salvar perfil In-Game.", 1, NULL);
     }
 #endif
     guiMainLoop();

@@ -105,21 +105,29 @@ static int matchTitle(const char *s, const char *title, const char *serial)
         }
     }
     char input[256], id[10];
-    if(strlen(title)>=sizeof(input)||hasOtherSerial(title,serial))return 0;
-    const char *p=title;
-    if(serialAt(p,id)&&!strcmp(id,serial)){
-        unsigned digits=0;
-        while(*p&&digits<9){if(isalnum((unsigned char)*p))digits++;p++;}
-        while(*p=='_'||*p=='-'||*p=='.'||isspace((unsigned char)*p))p++;
+    if (strlen(title) >= sizeof(input) || hasOtherSerial(title, serial))
+        return 0;
+    const char *p = title;
+    if (serialAt(p, id) && !strcmp(id, serial)) {
+        unsigned digits = 0;
+        while (*p && digits < 9) {
+            if (isalnum((unsigned char)*p))
+                digits++;
+            p++;
+        }
+        while (*p == '_' || *p == '-' || *p == '.' || isspace((unsigned char)*p))
+            p++;
     }
-    strcpy(input,p);
-    len=strlen(input);
-    if(len>4&&!strcasecmp(input+len-4,".iso"))input[len-4]=0;
+    strcpy(input, p);
+    len = strlen(input);
+    if (len > 4 && !strcasecmp(input + len - 4, ".iso"))
+        input[len - 4] = 0;
     normalized(name, a);
     normalized(input, b);
-    if(a[0]&&!strcmp(a,b))return 1;
-    normalized(s,a);
-    return a[0]&&!strcmp(a,b);
+    if (a[0] && !strcmp(a, b))
+        return 1;
+    normalized(s, a);
+    return a[0] && !strcmp(a, b);
 }
 
 typedef struct
@@ -407,7 +415,8 @@ int maizoCheatZipFind(maizo_zip_read read_at, void *ctx, uint32_t size, const ch
         dataOffset += extra;
         if (compressed > centralStart - dataOffset || (method == 0 && compressed != uncompressed))
             goto done;
-        if(!uncompressed)continue;
+        if (!uncompressed)
+            continue;
         scanned += uncompressed;
         s->fileRank = containsSerial(name, s->serial) ? MZDB_SERIAL : 0;
         s->currentRank = s->fileRank;

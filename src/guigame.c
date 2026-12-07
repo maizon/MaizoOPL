@@ -498,20 +498,33 @@ void guiGameShowDatabaseCheats(item_list_t *support, int id, config_set_t *cfg)
         else if (cheatDatabaseMatch() < 0) {
             const char *reason;
             switch (cheatDatabaseMatch()) {
-            case MZDB_IO: reason = "Falha ao ler ou buscar dados no dispositivo."; break;
-            case MZDB_LIMIT: reason = "Limite do banco ou da seção do jogo excedido."; break;
-            case MZDB_METHOD: reason = "Compactação não suportada ou ZIP protegido. Use Deflate ou Store."; break;
-            case MZDB_CORRUPT: reason = "Dados Deflate ou CRC inválidos."; break;
-            case MZDB_MEMORY: reason = "Memória insuficiente para ler o banco."; break;
-            case MZDB_SERIAL_INVALID: reason = "Código do jogo inválido."; break;
-            default: reason = "Estrutura ZIP inválida (ZIP64/arquivo incompleto não suportado)."; break;
+                case MZDB_IO:
+                    reason = "Falha ao ler ou buscar dados no dispositivo.";
+                    break;
+                case MZDB_LIMIT:
+                    reason = "Limite do banco ou da seção do jogo excedido.";
+                    break;
+                case MZDB_METHOD:
+                    reason = "Compactação não suportada ou ZIP protegido. Use Deflate ou Store.";
+                    break;
+                case MZDB_CORRUPT:
+                    reason = "Dados Deflate ou CRC inválidos.";
+                    break;
+                case MZDB_MEMORY:
+                    reason = "Memória insuficiente para ler o banco.";
+                    break;
+                case MZDB_SERIAL_INVALID:
+                    reason = "Código do jogo inválido.";
+                    break;
+                default:
+                    reason = "Estrutura ZIP inválida (ZIP64/arquivo incompleto não suportado).";
+                    break;
             }
             char message[256];
             snprintf(message, sizeof(message), "%s\n%.79s\n%.90s", reason, cheatDatabaseSource(),
-                     cheatDatabaseMatch()==MZDB_IO?cheatDbLastError():"");
+                     cheatDatabaseMatch() == MZDB_IO ? cheatDbLastError() : "");
             guiMsgBox(message, 0, NULL);
-        }
-        else if (cheatDatabaseMatch() > 0)
+        } else if (cheatDatabaseMatch() > 0)
             guiMsgBox("Jogo localizado, mas sem códigos RAW compatíveis com PS2RD.", 0, NULL);
         else if (cheatDatabaseSource()[0])
             guiMsgBox("Este jogo não foi localizado no primeiro banco encontrado.", 0, NULL);
@@ -538,7 +551,8 @@ void guiGameShowDatabaseCheats(item_list_t *support, int id, config_set_t *cfg)
 #ifdef MAIZO_IGR_MENU
     /* Saving this confirmed game catalog explicitly authorizes the
      * master hook even when all optional live groups start OFF. */
-    if(!enabled)enabled=cheatBuildLive(NULL);
+    if (!enabled)
+        enabled = cheatBuildLive(NULL);
 #endif
     if (cheatDatabaseMatch() > 0)
         configSetStr(cfg, "$CheatDBCRC", cheatDatabaseFingerprint());
@@ -1298,10 +1312,10 @@ static int guiGameSavePadMacroGameConfig(config_set_t *configSet, int result)
 
 void guiGameSyncPadEmuGlobalConfig(void)
 {
-    int previous=forceGlobalPadEmu;
-    forceGlobalPadEmu=1;
-    guiGameLoadPadEmuConfig(NULL,configGetByType(CONFIG_GAME));
-    forceGlobalPadEmu=previous;
+    int previous = forceGlobalPadEmu;
+    forceGlobalPadEmu = 1;
+    guiGameLoadPadEmuConfig(NULL, configGetByType(CONFIG_GAME));
+    forceGlobalPadEmu = previous;
 }
 
 void guiGameSavePadEmuGlobalConfig(config_set_t *configGame)
