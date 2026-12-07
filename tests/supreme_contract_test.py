@@ -182,11 +182,21 @@ assert "menuSettingsBreadcrumb" in dia and "MENU_QUICK_SETUP" in menu
 assert "maizo_welcome_seen" in gui
 assert "if (!welcomeSeen || !igrNoticeSeen)" in gui
 assert "guiShowSetupDash(!welcomeSeen)" in gui
-setup = gui.split("void guiShowSetupDash(int firstRun)", 1)[1].split("void guiMainLoop", 1)[0]
+setup_match = re.search(r"void\\s+guiShowSetupDash\\s*\\(\\s*int\\s+firstRun\\s*\\)", gui)
+assert setup_match
+setup_tail = gui[setup_match.end():]
+setup_end = re.search(r"void\\s+guiMainLoop\\s*\\(", setup_tail)
+assert setup_end
+setup = re.sub(r"\\s+", "", setup_tail[:setup_end.start()])
 assert "page==5" in setup and "s.v[SD_PROMPT]" in setup
 assert "s.v[SD_SEEN]=1" in setup and "sdSave(&s)" in setup
 assert "sdSave(&recommended)" in setup
-save = gui.split("static int sdSave(", 1)[1].split("void guiScheduleSetupDash", 1)[0]
+save_match = re.search(r"static\\s+int\\s+sdSave\\s*\\(", gui)
+assert save_match
+save_tail = gui[save_match.end():]
+save_end = re.search(r"void\\s+guiScheduleSetupDash\\s*\\(", save_tail)
+assert save_end
+save = re.sub(r"\\s+", "", save_tail[:save_end.start()])
 assert "configSetInt(cfg,sdKeys[i],s->v[i])" in save
 assert "saveConfig(CONFIG_OPL,0)" in save and "sdRestore(cfg," in save
 assert "guiSelectPromptStyle(0)" in gui
