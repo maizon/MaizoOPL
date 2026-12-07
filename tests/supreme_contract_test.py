@@ -1,5 +1,6 @@
 """Static integration guard; runtime hardware validation remains separate."""
 from pathlib import Path
+import re
 
 
 def read(name: str) -> str:
@@ -196,7 +197,7 @@ assert save_match
 save_tail = gui[save_match.end():]
 save_end = re.search(r"void\s+guiScheduleSetupDash\s*\(", save_tail)
 assert save_end
-save = re.sub(r"\\s+", "", save_tail[:save_end.start()])
+save = re.sub(r"\s+", "", save_tail[:save_end.start()])
 assert "configSetInt(cfg,sdKeys[i],s->v[i])" in save
 assert "saveConfig(CONFIG_OPL,0)" in save and "sdRestore(cfg," in save
 assert "guiSelectPromptStyle(0)" in gui
