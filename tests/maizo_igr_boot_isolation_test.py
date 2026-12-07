@@ -10,9 +10,9 @@ def read(path):
 
 pad = read("ee_core/src/padhook.c")
 boot = read("ee_core/src/main.c")
-sky = read("ee_core/src/maizo_mage_sky.c")
-menu = read("ee_core/src/maizo_igrmenu.c")
-api = read("ee_core/src/maizo_gsm_api.c")
+sky = re.sub(r"\s+", "", read("ee_core/src/maizo_mage_sky.c"))
+menu = re.sub(r"\s+", "", read("ee_core/src/maizo_igrmenu.c"))
+api = re.sub(r"\s+", "", read("ee_core/src/maizo_gsm_api.c"))
 assert "#define MAIZO_IGR_POLL_PRIORITY 127" in pad
 assert "thread_param.initial_priority = 127;" in pad
 alarm = pad.split("static void IGR_Poll_Alarm(", 1)[1].split("#ifdef MAIZO_IGR_MENU", 1)[0]
