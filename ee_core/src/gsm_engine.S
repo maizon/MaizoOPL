@@ -44,6 +44,9 @@ MIPS_Regs:          .space 0x220
 
 .globl Old_SetGsCrt
 Old_SetGsCrt:       .word  0
+# Menu-only GS register observer: PASS-THROUGH, never GSM mode forcing.
+.globl MaizoGsMonitorOnly
+MaizoGsMonitorOnly: .word 0
 
 .globl GSMSourceSetGsCrt
 GSMSourceSetGsCrt:  .space 6
@@ -169,6 +172,26 @@ Hook_SetGsCrt:
     # Changing video mode may make interlaced filtering invalid.
     la      $t3, MaizoGsFilterMode
     sw      $zero, 0($t3)
+    # When the game changes its CRT mode, roll back the temporary
+    # 480i FRAME override before executing the forced CRT setup.
+    la      $t3, MaizoGs480iMode
+    lw      $t4, 0($t3)
+    beqz    $t4, maizo_480i_setcrt_done
+    sw      $zero, 0($t3)
+    la      $t3, MaizoGs480iOriginalSMODE2
+    ld      $t4, 0($t3)
+    la      $t3, GSMDestGSRegs
+    sd      $t4, Target_SMODE2($t3)
+    la      $t3, MaizoGs480iOriginalFix
+    lw      $t4, 0($t3)
+    la      $t3, GSMFlags
+    sb      $t4, SMODE2_fix($t3)
+maizo_480i_setcrt_done:
+    # No GSM forcing in passive menu-only monitor: original SetGsCrt.
+    la      $t3, MaizoGsMonitorOnly
+    lw      $t4, 0($t3)
+    bnez    $t4, Call_SetGsCrt
+    nop
 
 # -----------------------------------------------------------------------------------------
 
@@ -461,6 +484,13 @@ have_some_write:                                    # Opcode is a write, so we m
     nop
     ld      $a1, 0($a1)                             # a1 = value in rt
 
+    # Passive recorder sends ALL writes unchanged; only save readout
+    # registers for the optional menu framebuffer resolver.
+    la      $t3, MaizoGsMonitorOnly
+    lw      $t4, 0($t3)
+    bnez    $t4, maizo_monitor_write
+    nop
+
     addi    $v1, $v0, -GS_PMODE
     beqz    $v1, have_PMODE_write                   # in case of  dest == GS_reg_PMODE
     addi    $v1, $v0, -GS_SMODE1
@@ -484,6 +514,22 @@ have_some_write:                                    # Opcode is a write, so we m
     addi    $v1, $v0, -GS_DISPLAY2
     beqz    $v1, have_DISPLAY2_write                # in case of  dest == GS_reg_DISPLAY2
     nop
+
+# Menu-only observer: GS CRTC has 11 DWORD registers at 16-byte
+# spacings 0..A0. GSMSourceGSRegs packs those 11 values at 8-byte
+# spacings. Capture via a bounded index instead of a branch cascade.
+maizo_monitor_write:
+    sltiu   $t0, $v0, 0x00b0
+    beqz    $t0, maizo_monitor_forward
+    andi    $t0, $v0, 0x000f
+    bnez    $t0, maizo_monitor_forward
+    nop
+    srl     $t0, $v0, 1
+    addu    $t0, $t0, $s0
+    sd      $a1, 0($t0)
+maizo_monitor_forward:
+    b       exit_GSHandler
+    sd      $a1, 0($a3)
 
 not_wanted_reg:                                     # Register unwanted, so perform op unchanged
     b       exit_GSHandler
