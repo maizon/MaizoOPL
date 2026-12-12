@@ -577,7 +577,6 @@ static int settingsItemCategory(int id)
         case MENU_SMB_STATUS:
         case MENU_HOMEBREW_STORE:
             return 6;
-        case MENU_USB_DIAG:
         case MENU_DIAG_SYSTEM:
             return 8;
         case MENU_ABOUT:

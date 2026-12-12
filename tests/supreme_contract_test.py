@@ -51,7 +51,7 @@ required_callbacks = (
     "guiShowParentalLockConfig", "guiShowSupremeDiagnostics",
     "guiGameShowCompatConfig", "guiGameShowGSConfig",
     "guiGameShowCheatConfig", "guiGameShowVMCMenu",
-    "guiGameShowPadMacroConfig", "guiGameShowOSDLanguageConfig",
+    "guiGameShowOSDLanguageConfig",
     "guiGameSaveConfig", "guiGameTestSettings", "menuDeleteGame",
     "menuRenameGame", "menuCheckParentalLock",
 )
