@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/recovery-b-ingame-pro-safe
+      - release/v1.0.0-validation
     paths:
       - '**.c'
       - '**.h'

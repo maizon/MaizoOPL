@@ -2,7 +2,7 @@ name: MAIZO In-Game PRO experimental build (stack guarded)
 
 on:
   push:
-    branches: [feat/recovery-b-ingame-pro-safe]
+    branches: [feat/recovery-b-ingame-pro-safe, release/v1.0.0-validation]
   pull_request:
     branches: [main]
   workflow_dispatch:
