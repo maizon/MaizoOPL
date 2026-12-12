@@ -23,6 +23,14 @@
 #include "include/extern_irx.h"
 #include "../ee_core/include/modules.h"
 #include "../ee_core/include/coreconfig.h"
+#ifdef MAIZO_IGR_MENU
+#include "../ee_core/include/maizo_ee_layout.h"
+#ifdef MAIZO_IGR_OVERLAY
+#include "../ee_core/include/maizo_overlay_layout.h"
+#endif
+#include "../ee_core/include/maizo_igr_profile.h"
+#include "include/maizo_mage_profiles.h"
+#endif
 #include <osd_config.h>
 #include "include/pggsm.h"
 #include "include/cheatman.h"
@@ -48,6 +56,115 @@ typedef struct
 
 extern unsigned char eecore_elf[];
 extern unsigned int size_eecore_elf;
+#ifdef MAIZO_IGR_MENU
+extern unsigned char eecore_fallback_elf[];
+extern unsigned int size_eecore_fallback_elf;
+#ifdef MAIZO_IGR_OVERLAY
+extern unsigned char maizo_overlay_elf[];
+extern unsigned int size_maizo_overlay_elf;
+extern unsigned char maizo_pro_elf[];
+extern unsigned int size_maizo_pro_elf;
+#endif
+#ifdef MAIZO_IGR_RESTORE
+extern unsigned char maizo_restore_irx[];
+extern unsigned int size_maizo_restore_irx;
+#endif
+static char mzProfileID[12];
+static u32 mzProfileValue;
+static int mzLaunchProEnabled = 0;
+/* Two independent slots: an interrupted write cannot truncate the
+ * other valid profile, or the user's global/game configuration. */
+static int mzProfilePath(char *out, const char *id, int slot)
+{
+    config_set_t *cfg = configGetByType(CONFIG_OPL);
+    const char *end;
+    size_t n;
+    if (!cfg || !cfg->filename || !mzProfileIdOK(id))
+        return 0;
+    end = strrchr(cfg->filename, '/');
+    if (!end)
+        return 0;
+    n = end - cfg->filename + 1;
+    if (n > 220)
+        return 0;
+    memcpy(out, cfg->filename, n);
+    snprintf(out + n, 256 - n, "IGR_%s.%d", id, slot);
+    return 1;
+}
+static int mzProfileReadSlot(const char *id, int slot, mz_profile_record_t *r)
+{
+    char path[256];
+    int fd, n;
+    if (!mzProfilePath(path, id, slot))
+        return 0;
+    fd = openFile(path, O_RDONLY);
+    if (fd < 0)
+        return 0;
+    n = read(fd, r, sizeof(*r));
+    close(fd);
+    return n == sizeof(*r) && mzProfileRecordOK(r);
+}
+static int mzProfileLatest(const char *id, mz_profile_record_t *r)
+{
+    mz_profile_record_t a, b;
+    int x = mzProfileReadSlot(id, 0, &a), y = mzProfileReadSlot(id, 1, &b);
+    if (!x && !y)
+        return -1;
+    if (x && (!y || (s32)(a.seq - b.seq) > 0)) {
+        *r = a;
+        return 0;
+    }
+    *r = b;
+    return 1;
+}
+void sysMaizoPrepareProfile(const char *id)
+{
+    mz_profile_record_t r;
+    /* Every PS2 launch calls this before configEnd/deinit. */
+    int igrConsent = 0;
+    mzLaunchProEnabled = 0;
+    config_set_t *cfg = configGetByType(CONFIG_OPL);
+    if (cfg) {
+        configGetInt(cfg, "maizo_igr_menu", &mzLaunchProEnabled);
+        configGetInt(cfg, "maizo_igr_consent", &igrConsent);
+    }
+    /* Missing consent (including old configurations) always means OFF. */
+    mzLaunchProEnabled = (mzLaunchProEnabled != 0 && igrConsent != 0);
+    mzProfileID[0] = 0;
+    mzProfileValue = 0;
+    if (!mzProfileIdOK(id))
+        return;
+    memcpy(mzProfileID, id, 12);
+    if (mzProfileLatest(id, &r) >= 0)
+        mzProfileValue = mzProfileUpgrade(r.value);
+}
+int sysMaizoImportProfile(const char *arg)
+{
+    char id[12], path[256];
+    uint32_t value;
+    mz_profile_record_t r, verify;
+    int slot, fd, n, closed;
+    if (!mzProfileParse(arg, id, &value))
+        return 0;
+    slot = mzProfileLatest(id, &r);
+    r.seq = slot < 0 ? 1 : r.seq + 1;
+    slot = slot == 0 ? 1 : 0;
+    r.magic = 0x4d5a5031u;
+    r.value = value;
+    r.check = mzProfileCheck(r.seq, value);
+    if (!mzProfilePath(path, id, slot))
+        return -1;
+    fd = openFile(path, O_WRONLY | O_CREAT | O_TRUNC);
+    if (fd < 0)
+        return -1;
+    n = write(fd, &r, sizeof(r));
+    closed = close(fd);
+    if (n != sizeof(r) || closed < 0 || !mzProfileReadSlot(id, slot, &verify) ||
+        verify.seq != r.seq || verify.value != value)
+        return -1;
+    return 1;
+}
+#endif
 extern unsigned char elfldr_elf[];
 extern unsigned int size_elfldr_elf;
 
@@ -93,6 +210,41 @@ typedef struct
     u32 flags;
     u32 align;
 } elf_pheader_t;
+
+#ifdef MAIZO_IGR_OVERLAY
+/* Validate the embedded ELF before allocating or copying any IRX.
+ * memcpy into an aligned header avoids assumptions about bin2c storage. */
+static const elf_pheader_t *mzOverlaySegment(void)
+{
+    const elf_header_t *eh = (const elf_header_t *)maizo_overlay_elf;
+    const elf_pheader_t *ph, *load = NULL;
+    mz_ovl_header overlay;
+    if (size_maizo_overlay_elf < sizeof(*eh) ||
+        memcmp(eh->ident, "\177ELF", 4) || eh->ident[4] != 1 || eh->ident[5] != 1 ||
+        eh->phentsize != sizeof(*ph) || eh->phoff > size_maizo_overlay_elf ||
+        eh->phnum > (size_maizo_overlay_elf - eh->phoff) / sizeof(*ph))
+        return NULL;
+    ph = (const elf_pheader_t *)(maizo_overlay_elf + eh->phoff);
+    for (unsigned i = 0; i < eh->phnum; i++)
+        if (ph[i].type == ELF_PT_LOAD) {
+            if (load || (u32)ph[i].vaddr != MZ_OVL_BASE ||
+                ph[i].filesz < sizeof(overlay) || ph[i].filesz > ph[i].memsz ||
+                ph[i].memsz > MZ_OVL_END - MZ_OVL_BASE ||
+                ph[i].offset > size_maizo_overlay_elf ||
+                ph[i].filesz > size_maizo_overlay_elf - ph[i].offset)
+                return NULL;
+            load = &ph[i];
+        }
+    if (!load)
+        return NULL;
+    memcpy(&overlay, maizo_overlay_elf + load->offset, sizeof(overlay));
+    u32 fileEnd = MZ_OVL_BASE + load->filesz;
+    if (!mzOvlHeaderOK(&overlay) || overlay.preflight >= fileEnd ||
+        overlay.run >= fileEnd || overlay.profile >= fileEnd)
+        return NULL;
+    return load;
+}
+#endif
 
 void guiWarning(const char *text, int count);
 void guiEnd();
@@ -482,16 +634,29 @@ static void *GetModStorageLocation(const char *startup, unsigned compatFlags)
         }
     }
 
+#ifdef MAIZO_IGR_MENU
+    return (void *)MZ_EE_EXP_TOP;
+#else
     return ((void *)OPL_MOD_STORAGE);
+#endif
 }
 
-static unsigned int sendIrxKernelRAM(const char *startup, const char *mode_str, unsigned int modules, void *ModuleStorage, int size_cdvdman_irx, void **cdvdman_irx, int size_mcemu_irx, void **mcemu_irx)
+static unsigned int sendIrxKernelRAM(const char *startup, const char *mode_str, unsigned int modules, void **storagePtr, int *fallback, int *useOverlay, int size_cdvdman_irx, void **cdvdman_irx, int size_mcemu_irx, void **mcemu_irx)
 { // Send IOP modules that core must use to Kernel RAM
     irxtab_t *irxtable;
     irxptr_t *irxptr_tab;
     void *irxptr, *ioprp_image;
     int i, modcount;
     unsigned int curIrxSize, size_ioprp_image, total_size;
+    void *ModuleStorage = *storagePtr;
+    (void)useOverlay;
+#ifdef MAIZO_IGR_MENU
+    /* Assemble the table in frontend RAM, not in the destination arena.
+     * Determine the full aligned footprint before copying anything. */
+    irxptr_t localTable[MAX_MODULES];
+#else
+    (void)fallback;
+#endif
 
     if (!strcmp(mode_str, "BDM_USB_MODE"))
         modules |= CORE_IRX_USB;
@@ -507,10 +672,16 @@ static unsigned int sendIrxKernelRAM(const char *startup, const char *mode_str, 
         modules |= CORE_IRX_HDD;
 
     irxtable = (irxtab_t *)ModuleStorage;
+#ifdef MAIZO_IGR_MENU
+    irxptr_tab = localTable;
+#else
     irxptr_tab = (irxptr_t *)((unsigned char *)irxtable + sizeof(irxtab_t));
+#endif
     size_ioprp_image = size_IOPRP_img + size_cdvdman_irx + size_cdvdfsv_irx + size_eesync_irx + 256;
     LOG("IOPRP image size calculated: %d\n", size_ioprp_image);
     ioprp_image = malloc(size_ioprp_image);
+    if (!ioprp_image)
+        return 0;
     size_ioprp_image = patch_IOPRP_image(ioprp_image, cdvdman_irx, size_cdvdman_irx);
     LOG("IOPRP image size actual:     %d\n", size_ioprp_image);
 
@@ -606,7 +777,61 @@ static unsigned int sendIrxKernelRAM(const char *startup, const char *mode_str, 
 #endif
 
     modcount += addIopPatch(mode_str, startup, &irxptr_tab[modcount]);
+#ifdef MAIZO_IGR_RESTORE
+    /* Optional and last: remove on legacy fallback before copying IRXs. */
+    if (!*fallback && *useOverlay) {
+        irxptr_tab[modcount].info = size_maizo_restore_irx | SET_OPL_MOD_ID(OPL_MODULE_ID_MAIZO_RESTORE);
+        irxptr_tab[modcount++].ptr = maizo_restore_irx;
+    }
+#endif
 
+#ifdef MAIZO_IGR_MENU
+    {
+        unsigned int footprint = (sizeof(irxtab_t) + sizeof(irxptr_t) * modcount + 15u) & ~15u;
+        unsigned int base = (unsigned int)ModuleStorage, limit;
+        for (i = 0; i < modcount; i++)
+            footprint += (GET_OPL_MOD_SIZE(localTable[i].info) + 15u) & ~15u;
+        footprint = (footprint + 63u) & ~63u;
+#ifdef MAIZO_IGR_OVERLAY
+        if (*useOverlay && !mzEeArenaFits(base, MZ_OVL_BASE, footprint)) {
+            /* First downgrade only restoration: the regular PRO core
+             * fits the larger arena and keeps all earlier features. */
+            *useOverlay = 0;
+#ifdef MAIZO_IGR_RESTORE
+            if (modcount && GET_OPL_MOD_ID(localTable[modcount - 1].info) == OPL_MODULE_ID_MAIZO_RESTORE) {
+                modcount--;
+                footprint = (sizeof(irxtab_t) + sizeof(irxptr_t) * modcount + 15u) & ~15u;
+                for (i = 0; i < modcount; i++)
+                    footprint += (GET_OPL_MOD_SIZE(localTable[i].info) + 15u) & ~15u;
+                footprint = (footprint + 63u) & ~63u;
+            }
+#endif
+        }
+#endif
+        if (base == MZ_EE_EXP_TOP && !mzEeArenaFits(base, MZ_EE_LOW_LIMIT, footprint)) {
+            base = MZ_EE_LEGACY_TOP;
+            *fallback = 1;
+            *useOverlay = 0;
+        }
+        limit = base >= 0x00100000u ? (unsigned int)GetMemorySize() :
+                                      (*fallback ? 0x00100000u :
+#ifdef MAIZO_IGR_OVERLAY
+                                                   (*useOverlay ? MZ_OVL_BASE : MZ_EE_LOW_LIMIT)
+#else
+                                                   MZ_EE_LOW_LIMIT
+#endif
+                                      );
+        if (!mzEeArenaFits(base, limit, footprint)) {
+            free(ioprp_image);
+            return 0;
+        }
+        ModuleStorage = (void *)base;
+        *storagePtr = ModuleStorage;
+        irxtable = (irxtab_t *)ModuleStorage;
+        irxptr_tab = (irxptr_t *)((unsigned char *)irxtable + sizeof(irxtab_t));
+        memcpy(irxptr_tab, localTable, sizeof(irxptr_t) * modcount);
+    }
+#endif
     irxtable->modules = irxptr_tab;
     irxtable->count = modcount;
 
@@ -825,7 +1050,11 @@ void sysPrintEECoreConfig(struct EECoreConfig_t *config)
 
 void sysLaunchLoaderElf(const char *filename, const char *mode_str, int size_cdvdman_irx, void **cdvdman_irx, int size_mcemu_irx, void **mcemu_irx, int EnablePS2Logo, unsigned int compatflags)
 {
-    unsigned int modules, ModuleStorageSize;
+    unsigned int modules, ModuleStorageSize, coreSize;
+    int fallbackCore = 0, useOverlay = 0;
+#ifdef MAIZO_IGR_OVERLAY
+    const elf_pheader_t *overlaySegment = NULL;
+#endif
     void *ModuleStorage, *ModuleStorageEnd;
     u8 local_ip_address[4], local_netmask[4], local_gateway[4];
     u8 *boot_elf = NULL;
@@ -837,6 +1066,13 @@ void sysLaunchLoaderElf(const char *filename, const char *mode_str, int size_cdv
     char *argv[4];
     void *eeloadCopy, *initUserMemory;
     struct GsmConfig_t gsm_config;
+#ifdef MAIZO_IGR_MENU
+    /* Default OFF. Only the explicit Setup Dash consent enables the
+     * experimental core; mode 6 still disables it for this game. */
+    int proEnabled = mzLaunchProEnabled;
+    proEnabled = (proEnabled != 0) && !(compatflags & COMPAT_MODE_6);
+    fallbackCore = !proEnabled;
+#endif
 
     ethGetNetConfig(local_ip_address, local_netmask, local_gateway);
 #if (!defined(__DEBUG) && !defined(_DTL_T10000))
@@ -860,6 +1096,20 @@ void sysLaunchLoaderElf(const char *filename, const char *mode_str, int size_cdv
 
     modules = 0;
     ModuleStorage = GetModStorageLocation(filename, compatflags);
+#ifdef MAIZO_IGR_MENU
+/* Pick the matching module arena before any IRX table is written.
+     * Preserve explicit per-title high-memory storage locations. */
+#ifdef MAIZO_IGR_OVERLAY
+    /* The fixed overlay cannot coexist with special high IRX placement.
+     * Keep the conventional PRO core for those games. */
+    if (!fallbackCore && ModuleStorage == (void *)MZ_EE_EXP_TOP) {
+        overlaySegment = mzOverlaySegment();
+        useOverlay = overlaySegment != NULL;
+    }
+#endif
+    if (fallbackCore && ModuleStorage == (void *)MZ_EE_EXP_TOP)
+        ModuleStorage = (void *)MZ_EE_LEGACY_TOP;
+#endif
 
 #ifdef __DECI2_DEBUG
     modules |= CORE_IRX_DECI2 | CORE_IRX_ETH;
@@ -873,12 +1123,54 @@ void sysLaunchLoaderElf(const char *filename, const char *mode_str, int size_cdv
     modules |= CORE_IRX_VMC;
 
     LOG("SYSTEM LaunchLoaderElf loading modules\n");
-    ModuleStorageSize = (sendIrxKernelRAM(filename, mode_str, modules, ModuleStorage, size_cdvdman_irx, cdvdman_irx, size_mcemu_irx, mcemu_irx) + 0x3F) & ~0x3F;
-
+    ModuleStorageSize = sendIrxKernelRAM(filename, mode_str, modules, &ModuleStorage, &fallbackCore, &useOverlay, size_cdvdman_irx, cdvdman_irx, size_mcemu_irx, mcemu_irx);
+    if (!ModuleStorageSize) {
+        LOG("SYSTEM module arena does not fit\n");
+        /* The frontend, pad and GUI semaphores are already destroyed.
+         * Never wait on guiMsgBox or return to the dead frontend. */
+        exit(0);
+        return;
+    }
+    ModuleStorageSize = (ModuleStorageSize + 0x3f) & ~0x3f;
     ModuleStorageEnd = (void *)((u8 *)ModuleStorage + ModuleStorageSize);
+#ifdef MAIZO_IGR_OVERLAY
+    if (useOverlay) {
+        /* ELF and footprint already verified. Copy only this segment;
+         * no dialogs or recoverable error paths after GUI shutdown. */
+        memset((void *)MZ_OVL_BASE, 0, MZ_OVL_END - MZ_OVL_BASE);
+        memcpy(overlaySegment->vaddr, maizo_overlay_elf + overlaySegment->offset, overlaySegment->filesz);
+        ModuleStorageEnd = (void *)MZ_OVL_END; /* include overlay in kernel wipe boundary */
+    }
+#endif
 
     // NB: LOADER.ELF is embedded
     boot_elf = (u8 *)&eecore_elf;
+    coreSize = size_eecore_elf;
+#ifdef MAIZO_IGR_OVERLAY
+    if (!fallbackCore && !useOverlay) {
+        boot_elf = (u8 *)maizo_pro_elf;
+        coreSize = size_maizo_pro_elf;
+        LOG("SYSTEM restoration unavailable: conventional PRO selected\n");
+#ifdef MAIZO_IGR_RESTORE
+        proEnabled = 0; /* keep normal boot, never use unbacked pause menu */
+#endif
+    }
+#endif
+#ifdef MAIZO_IGR_MENU
+    if (fallbackCore) {
+        boot_elf = (u8 *)eecore_fallback_elf;
+        coreSize = size_eecore_fallback_elf;
+#if defined(MAIZO_IGR_LIVE) || defined(MAIZO_IGR_RESTORE)
+        if (proEnabled)
+            compatflags |= COMPAT_MODE_6; /* unavailable menu chord must not reset */
+#endif
+        if (proEnabled) {
+            LOG("SYSTEM guarded legacy core fallback: module arena full\n");
+        } else {
+            LOG("SYSTEM legacy core selected: In-Game PRO OFF or mode 6\n");
+        }
+    }
+#endif
     eh = (elf_header_t *)boot_elf;
     eph = (elf_pheader_t *)(boot_elf + eh->phoff);
 
@@ -907,9 +1199,9 @@ void sysLaunchLoaderElf(const char *filename, const char *mode_str, int size_cdv
     }
 
     struct EECoreConfig_t *config = NULL;
-    u32 *core_ptr = (u32 *)&eecore_elf;
+    u32 *core_ptr = (u32 *)boot_elf;
 
-    for (i = 0; i < size_eecore_elf / 4; i++) {
+    for (i = 0; i + 1 < coreSize / 4; i++) {
         if (core_ptr[0] == EE_CORE_MAGIC_0 && core_ptr[1] == EE_CORE_MAGIC_1) {
             config = (struct EECoreConfig_t *)core_ptr;
             break;
@@ -922,7 +1214,12 @@ void sysLaunchLoaderElf(const char *filename, const char *mode_str, int size_cdv
         asm volatile("break\n");
     }
 
-    memset(config, 0, sizeof(struct EECoreConfig_t));
+#ifdef MAIZO_IGR_MENU
+    if (fallbackCore)
+        memset(config, 0, (unsigned int)((u8 *)&config->EnableMaizoIgrMenu - (u8 *)config));
+    else
+#endif
+        memset(config, 0, sizeof(struct EECoreConfig_t));
 
     config->magic[0] = EE_CORE_MAGIC_0;
     config->magic[1] = EE_CORE_MAGIC_1;
@@ -945,11 +1242,20 @@ void sysLaunchLoaderElf(const char *filename, const char *mode_str, int size_cdv
     sprintf(config->g_ps2_gateway, "%u.%u.%u.%u", local_gateway[0], local_gateway[1], local_gateway[2], local_gateway[3]);
 
     // GSM now.
-    /* Explicit user opt-in and the game's original GSM setting. */
-    config->EnableMaizoIgrMenu = 0;
-    configGetInt(configGetByType(CONFIG_OPL), "maizo_igr_menu",
-                 &config->EnableMaizoIgrMenu);
-    config->EnableMaizoIgrMenu = config->EnableMaizoIgrMenu == 1;
+#ifdef MAIZO_IGR_MENU
+    /* Field is compiled into both EE config producer and consumer. */
+    /* The experimental menu is passed only after explicit Setup Dash
+     * consent. A missing key selects the original, stable resident core. */
+    if (!fallbackCore) {
+        config->EnableMaizoIgrMenu = proEnabled;
+        memcpy(config->MaizoProfileID, mzProfileID, sizeof(mzProfileID));
+        config->MaizoProfile = mzProfileValue;
+        mzSkyChoose(filename, &config->MaizoSky);
+        if (config->EnableMaizoIgrMenu &&
+            (!GetCheatsEnabled() || !cheatBuildLive(&config->MaizoLiveCheats)))
+            cheatBuildPreview(&config->MaizoLiveCheats);
+    }
+#endif
     config->EnableGSMOp = GetGSMEnabled();
     if (config->EnableGSMOp) {
         PrepareGSM(NULL, &gsm_config);

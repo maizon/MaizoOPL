@@ -65,6 +65,7 @@ typedef struct
     char name[CHEAT_NAME_MAX + 1];
     code_t codes[MAX_CHEATLIST];
     int enabled;
+    unsigned int variant_group; /* mutually exclusive value-map alternatives */
 } cheat_entry_t;
 
 extern cheat_entry_t gCheats[MAX_CODES];
@@ -83,5 +84,12 @@ int cheatHasOptionalSelection(void);
 int cheatSelectionFits(void);
 void cheatDisableLaunch(void);
 void set_cheats_list(void);
+void cheatToggleSelection(int index);
+#ifdef MAIZO_IGR_MENU
+#include "../ee_core/include/maizo_cheat_live.h"
+int cheatBuildLive(mz_live_cheats_t *out);
+void cheatDisableEngine(void);
+void cheatBuildPreview(mz_live_cheats_t *out);
+#endif
 
 #endif /* _CHEATMAN_H_ */

@@ -16,7 +16,17 @@
 #include "padhook.h"
 #include "syshook.h"
 #include "coreconfig.h"
+#ifdef MAIZO_IGR_MENU
+#include "maizo_gs_runtime.h"
+#include "gsm_api.h"
+#ifdef MAIZO_MAGE_SKY_EXPERIMENTAL
+#include "maizo_mage_sky.h"
+#endif
+#endif
 
+#ifdef MAIZO_IGR_RESTORE
+#include "maizo_restore.h"
+#endif
 #include <syscallnr.h>
 #include <ee_regs.h>
 #include <ps2_reg_defs.h>
@@ -68,6 +78,15 @@ void sysLoadElf(char *filename, int argc, char **argv)
     USE_LOCAL_EECORE_CONFIG;
     int r;
     t_ExecData elf;
+#ifdef MAIZO_IGR_RESTORE
+    mzRestoreTransition |= 2u;
+#endif
+#ifdef MAIZO_IGR_MENU
+    /* No native capture or previous title video override may leak
+     * into an ELF transition. Explicit legacy GSM remains untouched. */
+    if (!config->EnableGSMOp)
+        MaizoGsMonitorEnd(1);
+#endif
 
     SifInitRpc(0);
 
@@ -108,7 +127,14 @@ void sysLoadElf(char *filename, int argc, char **argv)
 
         DPRINTF("t_loadElf: trying to apply patches...\n");
         // applying needed patches
+#ifdef MAIZO_IGR_MENU
+        mzGsRuntimeReset(); /* No stale adapter survives an ELF transition. */
+        mzGsRuntimePublish(config->EnableMaizoIgrMenu);
+#endif
         apply_patches(filename);
+#if defined(MAIZO_IGR_MENU) && defined(MAIZO_MAGE_SKY_EXPERIMENTAL)
+        maizoSkySelect(filename);
+#endif
 
         FlushCache(0);
         FlushCache(2);
@@ -122,6 +148,9 @@ void sysLoadElf(char *filename, int argc, char **argv)
         disable_padOpen_hook = 0;
 
         DPRINTF("t_loadElf: executing...\n");
+#ifdef MAIZO_IGR_RESTORE
+        mzRestoreTransition &= ~2u;
+#endif
         CleanExecPS2((void *)elf.epc, (void *)elf.gp, argc, argv);
     }
 

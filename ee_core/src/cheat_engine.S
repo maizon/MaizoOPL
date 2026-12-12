@@ -57,6 +57,13 @@
 
 .globl  numcodes
 .globl  codelist
+#ifdef MAIZO_IGR_MENU
+.globl MaizoCheatPaused
+.globl MaizoCheatHookActive
+.globl MaizoLiveMask
+.globl MaizoLiveCount
+.globl MaizoLiveOwner
+#endif
 
 .globl  engine_info
 
@@ -158,12 +165,32 @@ CodeHandler:
      * $t3 - total number of codes
      * $t4 - number of codes done
      */
+#ifdef MAIZO_IGR_MENU
+    lw      $t3, MaizoCheatPaused
+    bnez    $t3, ch_ret
+    nop
+#endif
     lw      $t3, numcodes
     beqz    $t3, ch_ret
     li      $t4, 0
     la      $t0, codelist
     la      $t1, type_tab
 ch_loop:
+#ifdef MAIZO_IGR_MENU
+    /* Independent constant writes only; filter each line by its group bit. */
+    lw      $t5, MaizoLiveCount
+    beqz    $t5, maizo_live_pass
+    nop
+    la      $t5, MaizoLiveOwner
+    addu    $t5, $t5, $t4
+    lbu     $t6, 0($t5)
+    lw      $t5, MaizoLiveMask
+    srlv    $t5, $t5, $t6
+    andi    $t5, $t5, 1
+    beqz    $t5, next
+    nop
+maizo_live_pass:
+#endif
     /*
      * $t2 - ptr to current code
      * $a0 - RAM address
@@ -581,6 +608,11 @@ HookSetupThread:
     /* inject jal to engine handler */
     lw      $v1, jal_EngineHandler
     sw      $v1, 0($v0)
+#ifdef MAIZO_IGR_MENU
+    li      $t1, 1
+    la      $v1, MaizoCheatHookActive
+    sw      $t1, 0($v1)
+#endif
     b       3f
     sw      $zero, 4($v0)
 2:
@@ -635,6 +667,18 @@ hooklist:
 /*
  * Code list to be filled by loader.
  */
+#ifdef MAIZO_IGR_MENU
+MaizoCheatPaused:
+.word   0
+MaizoCheatHookActive:
+.word   0
+MaizoLiveMask:
+.word   0
+MaizoLiveCount:
+.word   0
+MaizoLiveOwner:
+.space 48
+#endif
 numcodes:
 .word   0
 codelist:

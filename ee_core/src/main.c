@@ -14,6 +14,11 @@
 #include "gsm_api.h"
 #include "cheat_api.h"
 #include "coreconfig.h"
+#ifdef MAIZO_IGR_MENU
+#include "maizo_gs_runtime.h"
+#include "maizo_gs_probe.h"
+#include "maizo_igrmenu.h"
+#endif
 
 int isInit = 0;
 
@@ -84,6 +89,14 @@ static int eecoreInit(int argc, char **argv)
 
     DPRINTF("GameID = %s\n", config->GameID);
 
+#ifdef MAIZO_IGR_MENU
+    /* Every game launch starts with zero draw capabilities. Only a later,
+     * verified renderer-specific adapter may advertise supported paths. */
+    mzGsRuntimeReset();
+    mzGsRuntimePublish(config->EnableMaizoIgrMenu);
+    mzGsProbeReset(&mzGsProbe);
+#endif
+
     // g_compat_mask is used on ASM directly.
     g_compat_mask = config->_CompatMask;
     DPRINTF("Compat Mask = 0x%02x\n", g_compat_mask);
@@ -105,8 +118,11 @@ static int eecoreInit(int argc, char **argv)
             config->GsmConfig.k576P_fix,
             config->GsmConfig.kGsDxDyOffsetSupported,
             config->GsmConfig.FIELD_fix);
+        /* Saved live geometry is applied only at the first safe menu boundary. */
         EnableGSM();
     }
+    /* GSM OFF: no graphics exception vector or SetGsCrt hook at boot.
+     * The PRO recorder is requested by the explicit menu chord. */
 
     set_ipconfig();
 

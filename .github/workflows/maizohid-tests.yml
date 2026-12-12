@@ -45,6 +45,22 @@ jobs:
           cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
             tests/maizo_igr_state_test.c -o /tmp/maizo_igr_state_test
           /tmp/maizo_igr_state_test
+      - name: Verify SMB sequential compressed ZIP read and short-read handling
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iinclude tests/maizo_cheat_smb_read_test.c -o /tmp/maizo_smb_zip
+          /tmp/maizo_smb_zip
+      - name: Verify live cheat address and exclusive-group masks
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include tests/maizo_cheat_live_test.c -o /tmp/maizo_live
+          /tmp/maizo_live
+      - name: Verify CheatDevice selectable value map grammar
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iinclude tests/maizo_cheat_map_test.c -o /tmp/maizo_map
+          /tmp/maizo_map
+      - name: Verify game profile validation and corruption detection
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include tests/maizo_igr_profile_test.c -o /tmp/maizo_igr_profile_test
+          /tmp/maizo_igr_profile_test
       - name: Verify real GS deflicker and sharp/smooth gates
         run: |
           cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
@@ -60,8 +76,89 @@ jobs:
           cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
             tests/maizo_gs_dma_preflight_test.c -o /tmp/maizo_gs_dma_preflight
           /tmp/maizo_gs_dma_preflight
+      - name: Verify bounded split GIF chain shadow and CALL/RET traversal
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include ee_core/src/maizo_gs_runtime.c tests/maizo_gs_chain_shadow_test.c -o /tmp/maizo_chain
+          /tmp/maizo_chain
+      - name: Verify trusted PATH3 REF chains and cooperative PATH1 staging
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
+            tests/maizo_gs_trusted_refs_test.c -o /tmp/maizo_gs_trusted_refs
+          /tmp/maizo_gs_trusted_refs
+      - name: Verify reviewed ELF adapter binary installation
+        run: python3 tests/maizo_gs_install_elf_test.py
+      - name: Verify commercial ELF candidate scanner rejects unknown code
+        run: python3 tests/maizo_gs_scan_elf_test.py
+      - name: Verify post-render scanline packet and full GS state restoration
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include tests/maizo_gs_scanlines_test.c -o /tmp/maizo_gs_scanlines_test
+          /tmp/maizo_gs_scanlines_test
+      - name: Verify shared renderer adapter actual submit callbacks for PATH1 staging, PATH2 and PATH3
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include tests/maizo_gs_client_test.c -o /tmp/maizo_gs_client_test
+          /tmp/maizo_gs_client_test
+      - name: Validate MAIZO GS opt-in runtime and fail-closed menu controls
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
+            ee_core/src/maizo_gs_runtime.c tests/maizo_gs_runtime_test.c \
+            -o /tmp/maizo_gs_runtime
+          /tmp/maizo_gs_runtime
+      - name: Validate mixed VIF1 PATH2 streams with opaque VU commands
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
+            tests/maizo_gs_vif1_mixed_test.c -o /tmp/maizo_gs_vif1_mixed
+          /tmp/maizo_gs_vif1_mixed
+      - name: Validate reversible graphics shadow staging
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
+            ee_core/src/maizo_gs_runtime.c tests/maizo_gs_shadow_test.c \
+            -o /tmp/maizo_gs_shadow
+          /tmp/maizo_gs_shadow
+      - name: Validate in-game read-only GS PATH monitor
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
+            tests/maizo_gs_probe_test.c -o /tmp/maizo_gs_probe
+          /tmp/maizo_gs_probe
+      - name: Validate native progressive to NTSC 480i FRAME gates
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
+            tests/maizo_gs_480i_bridge_test.c -o /tmp/maizo_gs_480i_bridge
+          /tmp/maizo_gs_480i_bridge
+      - name: Check stack budget rejects Beta-82 704-byte runtime
+        run: python3 tests/check_ee_core_stack_test.py
+      - name: Verify expanded module arena and legacy fallback bounds
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
+            tests/maizo_ee_layout_test.c -o /tmp/maizo_ee_layout_test
+          /tmp/maizo_ee_layout_test
+      - name: Check passive GS scanout capture safety (GSM OFF)
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
+            tests/maizo_igr_monitor_test.c -o /tmp/maizo_igr_monitor_test
+          /tmp/maizo_igr_monitor_test
+      - name: Ensure In-Game shortcut never falls through to Browser reset
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
+            tests/maizo_igr_route_test.c -o /tmp/maizo_igr_route
+          /tmp/maizo_igr_route
+      - name: Verify GSM flags offsets shared with EE ASM
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
+            tests/maizo_igr_gsm_layout_test.c -o /tmp/maizo_igr_layout
+          /tmp/maizo_igr_layout
+      - name: Validate independent IGR input packet and single-controller chord
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include tests/maizo_igr_input_test.c -o /tmp/maizo_igr_input
+          /tmp/maizo_igr_input
+      - name: Verify live VIF1/GIF pipeline preflight rejects partial packets
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
+            tests/maizo_igr_pipeline_test.c -o /tmp/maizo_igr_pipeline
+          /tmp/maizo_igr_pipeline
       - name: Verify verified-TLS MAIZO Store contracts
         run: python3 tests/maizo_store_contract_test.py
+      - name: Test exact-revision release evidence gate (synthetic fixtures only)
+        run: python3 tests/maizo_release_gate_test.py
       - name: Check Supreme integration contract
         run: python3 tests/supreme_contract_test.py
       - name: Test dashboard library and hotplug selection
@@ -79,3 +176,12 @@ jobs:
         run: python3 tests/maizo_cheatdb_test.py
       - name: Test cheat selection identity and duplicate labels
         run: python3 tests/maizo_cheatselection_test.py
+
+  official-cheatdevice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test unchanged original CheatDevicePS2 release database
+        run: |
+          curl --fail --location --retry 3 --max-time 90 -o /tmp/cheatdevice-original.zip https://github.com/root670/CheatDevicePS2/releases/download/v1.7.5/CheatDevicePS2-v1.7.5.zip
+          MAIZO_OFFICIAL_CHEAT_ZIP=/tmp/cheatdevice-original.zip python3 tests/maizo_cheatdb_test.py

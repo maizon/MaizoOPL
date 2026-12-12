@@ -67,6 +67,5 @@ static const store_app_t storeApps[STORE_ITEMS] = {
     {"wle-isr-no-network-mmce", "wLaunchELF ISR NO_NETWORK-MMCE", "Ferramentas", "Gerenciador de arquivos: BOOT-NO_NETWORK-MMCE.ELF", "e272006ef665d8359cdc9b9a67510a03399be75d8ed4e06d530228455be2fd0d", 310372u, "El_Isra / wLaunchELF Team", "AFL-2.0 (origem)"},
     {"wle-isr-no-network-mmce-xfrom", "wLaunchELF ISR NO_NETWORK-MMCE-XFROM", "Ferramentas", "Gerenciador de arquivos: BOOT-NO_NETWORK-MMCE-XFROM.ELF", "fae9c8ffbf7675536596aa8859d61e964702ecfcf2bc2e8b5f5d5e6b46e431d1", 333188u, "El_Isra / wLaunchELF Team", "AFL-2.0 (origem)"},
     {"wle-isr-no-network-xfrom", "wLaunchELF ISR NO_NETWORK-XFROM", "Ferramentas", "Gerenciador de arquivos: BOOT-NO_NETWORK-XFROM.ELF", "06487a5823ce043ceca33a3dcb8bb85a30a9df37b535d54312535c65c40f1e41", 313492u, "El_Isra / wLaunchELF Team", "AFL-2.0 (origem)"},
-    {"wle-isr-xfrom", "wLaunchELF ISR XFROM", "Ferramentas", "Gerenciador de arquivos: BOOT-XFROM.ELF", "f5987ef9f6a926ffd4fb08f23207996baf0a0175f836e8f67f5a4392cfb336ba", 374900u, "El_Isra / wLaunchELF Team", "AFL-2.0 (origem)"}
-};
+    {"wle-isr-xfrom", "wLaunchELF ISR XFROM", "Ferramentas", "Gerenciador de arquivos: BOOT-XFROM.ELF", "f5987ef9f6a926ffd4fb08f23207996baf0a0175f836e8f67f5a4392cfb336ba", 374900u, "El_Isra / wLaunchELF Team", "AFL-2.0 (origem)"}};
 #endif

@@ -212,6 +212,31 @@ else
   SMSTCPIP_INGAME_CFLAGS = INGAME_DRIVER=1
 endif
 
+# The proven Beta-39 resident core is ALWAYS used by the default build.
+# A separate opt-in build explores MAIZO In-Game without silently
+# modifying the stable ELF or the USB / BT / SMB driver integrations.
+ifeq ($(MAIZO_IGR_EXPERIMENTAL),1)
+ifneq ($(IGS),1)
+ifneq ($(DEBUG),1)
+ifneq ($(DTL_T10000),1)
+  EE_CFLAGS += -DMAIZO_IGR_MENU
+  ifeq ($(MAIZO_IGR_LIVE_EXPERIMENTAL),1)
+    EE_CFLAGS += -DMAIZO_IGR_LIVE
+  endif
+  EECORE_OBJS += ee_core_fallback.o
+  ifeq ($(MAIZO_IGR_OVERLAY_EXPERIMENTAL),1)
+    EE_CFLAGS += -DMAIZO_IGR_OVERLAY
+    EECORE_OBJS += maizo_overlay.o maizo_pro.o
+  endif
+  ifeq ($(MAIZO_IGR_RESTORE_EXPERIMENTAL),1)
+    EE_CFLAGS += -DMAIZO_IGR_RESTORE
+    EECORE_OBJS += maizo_restore.o
+  endif
+endif
+endif
+endif
+endif
+
 EE_CFLAGS += -fsingle-precision-constant -DOPL_VERSION=\"$(OPL_VERSION)\"
 
 # There are a few places where the config key/value are truncated, so disable these warnings
@@ -273,6 +298,7 @@ clean:	download_lwNBD
 	rm -fr $(MAPFILE) $(EE_BIN) $(EE_BIN_PACKED) $(EE_BIN_STRIPPED) $(EE_VPKD).* $(EE_OBJS_DIR) $(EE_ASM_DIR)
 	echo "-EE core"
 	$(MAKE) -C ee_core clean
+	rm -rf ee_core/obj-fallback ee_core/ee_core_fallback.elf ee_core/ee_core_fallback.map ee_core/obj-pro ee_core/maizo_pro.elf ee_core/maizo_pro.map
 	echo "-POPStarter handoff helper"
 	$(MAKE) -C elfldr clean
 	echo "-IOP core"
@@ -288,6 +314,8 @@ clean:	download_lwNBD
 	$(MAKE) -C modules/iopcore/cdvdfsv clean
 	echo " -resetspu"
 	$(MAKE) -C modules/iopcore/resetspu clean
+	$(MAKE) -C modules/iopcore/maizo_restore clean
+	$(MAKE) -C ee_core/overlay clean
 	echo "  -patches"
 	echo "   -iremsnd"
 	$(MAKE) -C modules/iopcore/patches/iremsndpatch clean
@@ -393,8 +421,30 @@ ee_core/ee_core.elf: ee_core
 	echo "-EE core"
 	$(MAKE) $(IGS_FLAGS) $(PADEMU_FLAGS) $(EECORE_EXTRA_FLAGS) -C $<
 
+ee_core/overlay/maizo_overlay.elf: $(wildcard ee_core/overlay/* ee_core/include/*) ee_core/src/maizo_igrmenu.c
+	$(MAKE) -C ee_core/overlay
+
+# Embed the conventional PRO core as a no-restoration fallback.
+ee_core/maizo_pro.elf: $(wildcard ee_core/src/* ee_core/include/*) ee_core/linkfile.maizo ee_core/Makefile
+	$(MAKE) $(IGS_FLAGS) $(PADEMU_FLAGS) $(EECORE_EXTRA_FLAGS) -C ee_core MAIZO_IGR_EXPERIMENTAL=1 MAIZO_IGR_OVERLAY_EXPERIMENTAL=0 MAIZO_IGR_RESTORE_EXPERIMENTAL=0 EE_OBJS_DIR=obj-pro/ EE_BIN=maizo_pro.elf MAPFILE=maizo_pro.map
+
+$(EE_ASM_DIR)maizo_pro.c: ee_core/maizo_pro.elf | $(EE_ASM_DIR)
+	$(BIN2C) $< $@ maizo_pro_elf
+
+$(EE_ASM_DIR)maizo_overlay.c: ee_core/overlay/maizo_overlay.elf | $(EE_ASM_DIR)
+	$(BIN2C) $< $@ maizo_overlay_elf
+
 $(EE_ASM_DIR)ee_core.c: ee_core/ee_core.elf | $(EE_ASM_DIR)
 	$(BIN2C) $< $@ eecore_elf
+
+# Experimental frontend also embeds the unchanged legacy-layout core.
+# If the shifted module arena cannot hold the requested IRXs, fall
+# back before writing any modules rather than overwriting game RAM.
+ee_core/ee_core_fallback.elf: $(wildcard ee_core/src/* ee_core/include/*) ee_core/linkfile ee_core/Makefile
+	$(MAKE) $(IGS_FLAGS) $(PADEMU_FLAGS) $(EECORE_EXTRA_FLAGS) -C ee_core MAIZO_IGR_EXPERIMENTAL=0 EE_OBJS_DIR=obj-fallback/ EE_BIN=ee_core_fallback.elf MAPFILE=ee_core_fallback.map
+
+$(EE_ASM_DIR)ee_core_fallback.c: ee_core/ee_core_fallback.elf | $(EE_ASM_DIR)
+	$(BIN2C) $< $@ eecore_fallback_elf
 
 elfldr/elfldr.elf: elfldr/elfldr.c elfldr/crt0.S elfldr/linkfile elfldr/Makefile
 	echo "-POPStarter ELF handoff helper"
@@ -474,6 +524,12 @@ modules/iopcore/patches/cleareffects/cleareffects.irx: modules/iopcore/patches/c
 
 $(EE_ASM_DIR)cleareffects.c: modules/iopcore/patches/cleareffects/cleareffects.irx | $(EE_ASM_DIR)
 	$(BIN2C) $< $@ $(*F)_irx
+
+modules/iopcore/maizo_restore/maizo_restore.irx: $(wildcard modules/iopcore/maizo_restore/*) modules/iopcore/common/maizo_restore.h
+	$(MAKE) -C modules/iopcore/maizo_restore
+
+$(EE_ASM_DIR)maizo_restore.c: modules/iopcore/maizo_restore/maizo_restore.irx | $(EE_ASM_DIR)
+	$(BIN2C) $< $@ maizo_restore_irx
 
 modules/iopcore/resetspu/resetspu.irx: modules/iopcore/resetspu
 	$(MAKE) -C $<

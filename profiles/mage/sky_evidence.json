@@ -1,0 +1,336 @@
+{
+  "schema": 1,
+  "status": "static_binary_evidence_only",
+  "hardware_verified": false,
+  "profiles": [
+    {
+      "id": "SLES_525.84",
+      "game": "Burnout 3 - Takedown",
+      "set": "0x001f4658",
+      "state": "0x001f4b58",
+      "dispatch": "0x004b8980",
+      "table": "0x004b8a00",
+      "device": "0x0049b1c8",
+      "fingerprint": "0x17cbed3f",
+      "sha256": [
+        "2b5a9abfb66b38c52b3bf83c79f8b897aac0b9f1689a8df72db50053ab233b77"
+      ],
+      "version": "3.6",
+      "static_leads": {
+        "gp": "0x4e8bf0",
+        "tex1_shadow": "0x4e1de0",
+        "camera_begin": "0x1f56f8",
+        "camera_end": "0x1ff9f0",
+        "show_raster": "0x1ffaa8",
+        "raster_mip_levels": "0x1ffd08",
+        "verified_runtime": false
+      },
+      "runtime_evidence": {
+        "sky_signature_matches_ram": true,
+        "original_table_matches_ram": true,
+        "fog_state14": {
+          "address": "0x001f4e5c",
+          "normalized_fnv": "0x3c39041a",
+          "original_branch": "0x12000006",
+          "experimental_off_branch": "0x10000006",
+          "elf_ram_match": true,
+          "validated_on_console": false
+        },
+        "multiframe_menu_and_gameplay_match": true
+      }
+    },
+    {
+      "id": "SLES_539.67",
+      "game": "The Godfather (PT)",
+      "set": "0x002fd4a0",
+      "state": "0x002fd9f8",
+      "dispatch": "0x005ec4a0",
+      "table": "0x005ec520",
+      "device": "0x005c5568",
+      "fingerprint": "0x1fc4fa39",
+      "sha256": [
+        "ccd9a27ed7a3264d28de4ae32131b8e7e86a19b80f520130c5cd121c3554a2c2"
+      ],
+      "version": "unknown exact version",
+      "static_leads": {
+        "gp": "0x609c70",
+        "tex1_shadow": "0x601e48",
+        "camera_begin": "0x2fe5b8",
+        "camera_end": "0x3039b0",
+        "show_raster": "0x303a40",
+        "raster_mip_levels": "0x303ed8",
+        "verified_runtime": false
+      },
+      "fog_static_evidence": {
+        "address": "0x002fdd18",
+        "normalized_fnv": "0xbd209bdf",
+        "words": 16,
+        "original_branch": "0x12000007",
+        "off_branch": "0x10000007",
+        "source": "matched ELF state-14 dispatch and reviewed enable/disable body",
+        "runtime_verified": false
+      }
+    },
+    {
+      "id": "SLUS_205.52",
+      "game": "Vice City PT-BR",
+      "set": "0x003bd5c8",
+      "state": "0x003bdac8",
+      "dispatch": "0x004ae360",
+      "table": "0x004ae3b0",
+      "device": "0x0044dea0",
+      "fingerprint": "0xc651bb36",
+      "sha256": [
+        "f02399c7d9ef66453124a58655c5d8eec33c7739a1b2b60a3cbe986e2a0496d9"
+      ],
+      "version": "3.3",
+      "static_leads": {
+        "gp": "0x4bb470",
+        "tex1_shadow": "0x4b92d8",
+        "camera_begin": "0x3be448",
+        "camera_end": "0x3c69e8",
+        "show_raster": "0x3c6a98",
+        "raster_mip_levels": "0x3c6c80",
+        "verified_runtime": false
+      },
+      "fog_static_evidence": {
+        "address": "0x003bddbc",
+        "normalized_fnv": "0x80cf620d",
+        "words": 14,
+        "original_branch": "0x12000006",
+        "off_branch": "0x10000006",
+        "source": "matched ELF state-14 dispatch and reviewed enable/disable body",
+        "runtime_verified": false
+      }
+    },
+    {
+      "id": "SLUS_207.77",
+      "game": "ObsCure",
+      "set": "0x003b6ca8",
+      "state": "0x003b71a8",
+      "dispatch": "0x004cd8a0",
+      "table": "0x004cd8f0",
+      "device": "0x004ba930",
+      "fingerprint": "0x45413539",
+      "sha256": [
+        "1cbf8af4a164ef0a9d27ab228ec8e6f01c33b5e7d39addfe815035af8242065c"
+      ],
+      "version": "3.5",
+      "static_leads": {
+        "gp": "0x4e2c70",
+        "tex1_shadow": "0x4db2e0",
+        "camera_begin": "0x3b7af8",
+        "camera_end": "0x3c1ba8",
+        "show_raster": "0x3c1c60",
+        "raster_mip_levels": "0x3c1e48",
+        "verified_runtime": false
+      },
+      "fog_static_evidence": {
+        "address": "0x003b74ac",
+        "normalized_fnv": "0xae21de26",
+        "words": 14,
+        "original_branch": "0x12000006",
+        "off_branch": "0x10000006",
+        "source": "matched ELF state-14 dispatch and reviewed enable/disable body",
+        "runtime_verified": false
+      }
+    },
+    {
+      "id": "SLUS_209.46",
+      "game": "San Andreas / Project Kaizo 2.2",
+      "set": "0x0034fd68",
+      "state": "0x00350268",
+      "dispatch": "0x0064e2d0",
+      "table": "0x0064e350",
+      "device": "0x00600d88",
+      "fingerprint": "0x7fd09a3b",
+      "sha256": [
+        "67a3c195714a8b3a449aa4893dfdc38c89489a8ed4fbde760efb38871181f97a",
+        "66cc6b0c91c53a92213534e1b7aeb30a8a55b42cade09bb8f1850edf9e8f25a2"
+      ],
+      "version": "3.6",
+      "static_leads": {
+        "gp": "0x66b0f0",
+        "tex1_shadow": "0x667950",
+        "camera_begin": "0x350e08",
+        "camera_end": "0x35b0e0",
+        "show_raster": "0x35b198",
+        "raster_mip_levels": "0x35b3f8",
+        "verified_runtime": false
+      },
+      "runtime_evidence": {
+        "sky_signature_matches_ram": true,
+        "original_table_matches_ram": true,
+        "fog_state14": {
+          "address": "0x0035056c",
+          "normalized_fnv": "0x023909aa",
+          "original_branch": "0x12000006",
+          "experimental_off_branch": "0x10000006",
+          "elf_ram_match": true,
+          "validated_on_console": false
+        },
+        "multiframe_menu_and_gameplay_match": true
+      }
+    },
+    {
+      "id": "SLUS_212.15",
+      "game": "The Warriors",
+      "set": "0x0048e250",
+      "state": "0x0048e750",
+      "dispatch": "0x0058f060",
+      "table": "0x0058f0e0",
+      "device": "0x0052f628",
+      "fingerprint": "0x2107049f",
+      "sha256": [
+        "1a4e1c3891c930146e39ce340ccb02918cfe917032aafcdbbbe6541f75402369"
+      ],
+      "version": "3.7 (external research; SHA1 matches)",
+      "static_leads": {
+        "gp": "0x59e6f0",
+        "tex1_shadow": "0x596e08",
+        "camera_begin": "0x48f2f0",
+        "camera_end": "0x4987d8",
+        "show_raster": "0x498890",
+        "raster_mip_levels": "0x498af0",
+        "verified_runtime": false
+      },
+      "runtime_evidence": {
+        "sky_signature_matches_ram": true,
+        "original_table_matches_ram": true,
+        "fog_state14": {
+          "address": "0x0048ea54",
+          "normalized_fnv": "0x6b1cb7a",
+          "original_branch": "0x12000006",
+          "experimental_off_branch": "0x10000006",
+          "elf_ram_match": true,
+          "validated_on_console": false
+        },
+        "multiframe_menu_and_gameplay_match": true
+      }
+    },
+    {
+      "id": "SLUS_212.69",
+      "game": "Bully",
+      "set": "0x002356c8",
+      "state": "0x00235bc8",
+      "dispatch": "0x005c36d0",
+      "table": "0x005c3750",
+      "device": "0x00578b70",
+      "fingerprint": "0x55e938b1",
+      "sha256": [
+        "ffc5bf26c4dff5c57881282c7b67d376fb071228c68a9da0ac7c8d4f78f6859e"
+      ],
+      "version": "unknown exact version",
+      "static_leads": {
+        "gp": "0x5e77f0",
+        "tex1_shadow": "0x5e15d0",
+        "camera_begin": "0x236768",
+        "camera_end": "0x240b48",
+        "show_raster": "0x240c00",
+        "raster_mip_levels": "0x240e60",
+        "verified_runtime": false
+      },
+      "fog_static_evidence": {
+        "address": "0x00235ecc",
+        "normalized_fnv": "0x25809052",
+        "words": 14,
+        "original_branch": "0x12000006",
+        "off_branch": "0x10000006",
+        "source": "matched ELF state-14 dispatch and reviewed enable/disable body",
+        "runtime_verified": false
+      }
+    },
+    {
+      "id": "SLUS_213.76",
+      "game": "BLACK",
+      "set": "0x002b5088",
+      "state": "0x002b5590",
+      "dispatch": "0x00402f20",
+      "table": "0x00402fa0",
+      "device": "0x003c3d90",
+      "fingerprint": "0xb5784ba3",
+      "sha256": [
+        "141b05209570458af9c8e27ab1911f258da6353909d813cd572df026254ffe4c"
+      ],
+      "version": "unknown exact version",
+      "static_leads": {
+        "gp": "0x4157f0",
+        "tex1_shadow": "0x40dff8",
+        "camera_begin": "0x2b6130",
+        "camera_end": "0x2c01e0",
+        "show_raster": "0x2c0298",
+        "raster_mip_levels": "0x2c04f8",
+        "verified_runtime": false
+      },
+      "runtime_evidence": {
+        "sky_signature_matches_ram": true,
+        "original_table_matches_ram": true,
+        "fog_state14": {
+          "address": "0x002b5894",
+          "normalized_fnv": "0x4774caaa",
+          "original_branch": "0x12000006",
+          "experimental_off_branch": "0x10000006",
+          "elf_ram_match": true,
+          "validated_on_console": false
+        },
+        "multiframe_menu_and_gameplay_match": true,
+        "reload_blur": {
+          "address": "0x001c27a0",
+          "normalized_fnv": "0x50270b46",
+          "original": "0x24020001",
+          "off": "0x24020000",
+          "elf_and_both_ram_match": true,
+          "source": "Gabominated/PCSX2, SLUS-21376_5C891FF1.pnach, No Blur While Reload",
+          "modified_game_tested": false
+        }
+      }
+    },
+    {
+      "id": "SLUS_218.99",
+      "game": "Silent Hill - Shattered Memories",
+      "set": "0x002fef48",
+      "state": "0x002ff4a0",
+      "dispatch": "0x0058a3c0",
+      "table": "0x0058a440",
+      "device": "0x0047c390",
+      "fingerprint": "0x6c8a0849",
+      "sha256": [
+        "5875c87d5fd5aaccaba3a6fe37b2c1366cdc8657c777422223b6ff7629c9040e"
+      ],
+      "version": "unknown exact version",
+      "static_leads": {
+        "gp": null,
+        "tex1_shadow": null,
+        "camera_begin": "0x3000d0",
+        "camera_end": "0x300b98",
+        "show_raster": "0x309ea0",
+        "raster_mip_levels": "0x30a100",
+        "verified_runtime": false
+      },
+      "fog_static_evidence": {
+        "address": "0x002ff7c0",
+        "normalized_fnv": "0x3f75a261",
+        "words": 16,
+        "original_branch": "0x12000007",
+        "off_branch": "0x10000007",
+        "source": "matched ELF state-14 dispatch and reviewed enable/disable body",
+        "runtime_verified": false
+      }
+    }
+  ],
+  "unmatched": [
+    "SLES_501.85",
+    "SLUS_215.43",
+    "SLUS_216.13"
+  ],
+  "scan_summary": {
+    "supplied_files": 57,
+    "distinct_sha256": 56,
+    "matched_files": 10,
+    "matched_game_ids": 9,
+    "not_matched": 46,
+    "rejected_by_load_range": 1,
+    "rejected_id": "SLES_555.22",
+    "hardware_verified": false
+  }
+}

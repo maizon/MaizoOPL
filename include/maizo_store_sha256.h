@@ -5,7 +5,8 @@
 #include <string.h>
 
 /* Portable streaming SHA-256. No dynamic allocation, independent of PS2SDK. */
-typedef struct {
+typedef struct
+{
     uint32_t h[8];
     uint64_t bits;
     unsigned int used;
@@ -27,8 +28,7 @@ static void maizo_sha_transform(maizo_sha256_t *s, const unsigned char b[64])
         0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
         0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
         0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
-    };
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
     uint32_t w[64], a, c, d, e, f, g, h, t1, t2, bb;
     unsigned int i;
     for (i = 0; i < 16; i++)
@@ -40,8 +40,14 @@ static void maizo_sha_transform(maizo_sha256_t *s, const unsigned char b[64])
         uint32_t s1 = maizo_sha_rotr(y, 17) ^ maizo_sha_rotr(y, 19) ^ (y >> 10);
         w[i] = w[i - 16] + s0 + w[i - 7] + s1;
     }
-    a = s->h[0]; bb = s->h[1]; c = s->h[2]; d = s->h[3];
-    e = s->h[4]; f = s->h[5]; g = s->h[6]; h = s->h[7];
+    a = s->h[0];
+    bb = s->h[1];
+    c = s->h[2];
+    d = s->h[3];
+    e = s->h[4];
+    f = s->h[5];
+    g = s->h[6];
+    h = s->h[7];
     for (i = 0; i < 64; i++) {
         uint32_t S1 = maizo_sha_rotr(e, 6) ^ maizo_sha_rotr(e, 11) ^ maizo_sha_rotr(e, 25);
         uint32_t ch = (e & f) ^ ((~e) & g);
@@ -49,19 +55,30 @@ static void maizo_sha_transform(maizo_sha256_t *s, const unsigned char b[64])
         uint32_t maj = (a & bb) ^ (a & c) ^ (bb & c);
         t1 = h + S1 + ch + k[i] + w[i];
         t2 = S0 + maj;
-        h = g; g = f; f = e; e = d + t1;
-        d = c; c = bb; bb = a; a = t1 + t2;
+        h = g;
+        g = f;
+        f = e;
+        e = d + t1;
+        d = c;
+        c = bb;
+        bb = a;
+        a = t1 + t2;
     }
-    s->h[0] += a; s->h[1] += bb; s->h[2] += c; s->h[3] += d;
-    s->h[4] += e; s->h[5] += f; s->h[6] += g; s->h[7] += h;
+    s->h[0] += a;
+    s->h[1] += bb;
+    s->h[2] += c;
+    s->h[3] += d;
+    s->h[4] += e;
+    s->h[5] += f;
+    s->h[6] += g;
+    s->h[7] += h;
 }
 
 static void maizo_sha256_init(maizo_sha256_t *s)
 {
     static const uint32_t init[] = {
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
-    };
+        0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
     memcpy(s->h, init, sizeof(init));
     s->bits = 0;
     s->used = 0;
@@ -102,7 +119,7 @@ static void maizo_sha256_final(maizo_sha256_t *s, char hex[65])
         s->block[56 + i] = (unsigned char)(bits >> (56 - 8 * i));
     maizo_sha_transform(s, s->block);
     for (i = 0; i < 8; i++) {
-        hex[i * 8]     = digits[(s->h[i] >> 28) & 15];
+        hex[i * 8] = digits[(s->h[i] >> 28) & 15];
         hex[i * 8 + 1] = digits[(s->h[i] >> 24) & 15];
         hex[i * 8 + 2] = digits[(s->h[i] >> 20) & 15];
         hex[i * 8 + 3] = digits[(s->h[i] >> 16) & 15];

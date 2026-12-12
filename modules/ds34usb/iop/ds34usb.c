@@ -879,7 +879,7 @@ static void hid_stream_pump_port(int requested)
         /* Restore request-driven Sony input and the early HID worker.
          * One owner per endpoint; a request can also drive a HID slot. */
         if (requested >= 0 ? pad != requested :
-                            ((device->type == DS3 || device->type == DS4) && !hid_report_ready[pad]))
+                             ((device->type == DS3 || device->type == DS4) && !hid_report_ready[pad]))
             continue;
         if (!device->enabled || device->devId < 0 ||
             device->interruptEndp < 0 ||

@@ -52,3 +52,53 @@ by fjtrujy
 
 MAIZO controller button prompts: Xelu / Those Awesome Guys (CC0)
 https://thoseawesomeguys.com/prompts/
+
+=============================================================================
+MAIZO SUPREME — ADIÇÕES, INTEGRAÇÕES E REFERÊNCIAS
+=============================================================================
+
+MAIZON / MAIZO SUPREME
+Desenvolvimento, integração, personalização da interface, ferramentas MAIZO,
+testes automatizados e documentação adicional:
+https://github.com/maizon/MaizoOPL
+
+PROJETO-BASE E ECOSSISTEMA PLAYSTATION 2
+Open PS2 Loader (OPL): projeto-base e seus autores/colaboradores acima.
+https://github.com/ps2homebrew/Open-PS2-Loader
+
+PS2SDK: toolchain, headers e bibliotecas de desenvolvimento para PlayStation 2.
+https://github.com/ps2dev/ps2sdk
+
+REFERÊNCIAS TÉCNICAS PARA O MENU GRÁFICO EXPERIMENTAL
+RiptOPL / RIPPS2 / ORBIT: referências de estudo para técnicas de transferência
+gráfica GS/VIF1 utilizadas na investigação do MAIZO In-Game PRO.
+https://github.com/NathanNeurotic/RiptOPL
+Atribuicoes adicionais e contexto tecnico estao descritos em docs/MAIZO_INGAME_PRO.md.
+
+Essas referências são reconhecimentos de pesquisa/inspiração técnica; não
+significam que o projeto inteiro ou seus ativos tenham sido copiados ou
+incorporados. Componentes efetivamente derivados devem manter seus avisos
+originais de copyright e licença.
+
+ÍCONES
+Tabler Icons — subconjunto de ícones outline, Copyright (c) 2020–2026
+Paweł Kuna, licença MIT. SVGs-fonte, aviso e licença:
+assets/maizo/tabler/README.md
+https://github.com/tabler/tabler-icons
+
+PROMPTS DE CONTROLE
+Xelu / Those Awesome Guys — imagens de botões de PlayStation, Xbox 360 e
+Nintendo Switch, CC0. Atribuição e arquivos:
+assets/maizo/xelu/README.md
+https://github.com/DJLink/Xelu_Free_Controller-Key_Prompts
+https://thoseawesomeguys.com/prompts/
+
+NOTAS DE LICENCIAMENTO
+- O código derivado do OPL mantém a Academic Free License 3.0 e os avisos
+  aplicáveis. Consulte LICENSE.
+- Assets e bibliotecas podem ter licenças próprias; os avisos locais em cada
+  diretório prevalecem para esses componentes.
+- Marcas, nomes e logotipos de terceiros pertencem aos respectivos titulares.
+- Créditos não representam parceria, patrocínio ou endosso.
+- A lista documenta referências e componentes identificados no repositório;
+  não declara autoria sobre projetos de terceiros.
