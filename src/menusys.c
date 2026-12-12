@@ -52,21 +52,7 @@ enum MENU_IDs {
     MENU_DIAG_SYSTEM,
     MENU_LIBRARY_SORT,
     MENU_COVER_MODE,
-    MENU_LIBRARY_REFRESH,
-    MENU_FILE_MANAGER,
-    MENU_SOURCE_FILTER,
-    MENU_STORAGE_PERFORMANCE,
-    MENU_GAME_PREFERENCES,
-    MENU_INPUT_MAPPING,
-    MENU_VIEW_LAYOUT,
-    MENU_QUICK_SETUP,
-    MENU_RESET_APPEARANCE,
-    MENU_SMB_STATUS,
-    MENU_PAD_HELP,
-    MENU_HOMEBREW_STORE,
-    MENU_INGAME_PRO,
-    MENU_PROMPT_STYLE,
-    MENU_SETUP_DASH_NEXT
+    MENU_LIBRARY_REFRESH
 };
 
 enum GAME_MENU_IDs {
@@ -125,14 +111,11 @@ static unsigned int librarySignature;
 static int dashboardError;
 static int settingsCategory;
 static int settingsFocus;
-static char settingsQuery[32];
-static const char *settingsBreadcrumb;
-static int settingsRemember[10]; /* menu id + 1; zero means first item */
-static unsigned int focusStartFrame;
+static clock_t focusStartClock;
 
 static void dashboardStartAnimation(void)
 {
-    focusStartFrame = guiFrameId;
+    focusStartClock = clock();
 }
 static int carouselDirection;
 static unsigned int dashboardLastNavFrame;
@@ -144,12 +127,16 @@ void menuDashboardInvalidate(void)
 
 float menuDashboardFocus(void)
 {
-    unsigned int elapsed = guiFrameId - focusStartFrame;
-    unsigned int duration = maizoAnimationMode() == 1 ? 4 : 5;
+    clock_t elapsed = clock() - focusStartClock;
+    float duration = maizoAnimationMode() == 1 ? 140.0f : 220.0f;
     float t;
-    if (!maizoAnimations() || elapsed >= duration)
+    if (!maizoAnimations())
         return 1.0f;
-    t = (float)elapsed / duration;
+    t = (float)elapsed * 1000.0f / ((float)CLOCKS_PER_SEC * duration);
+    if (t >= 1.0f)
+        return 1.0f;
+    if (t <= 0.0f)
+        return 0.0f;
     return t * t * (3.0f - 2.0f * t);
 }
 float menuDashboardSlide(void)
@@ -557,17 +544,9 @@ static int settingsItemCategory(int id)
         case MENU_GFX_SETTINGS:
         case MENU_ANIMATIONS:
         case MENU_COVER_MODE:
-        case MENU_VIEW_LAYOUT:
-        case MENU_RESET_APPEARANCE:
-        case MENU_PROMPT_STYLE:
-        case MENU_QUICK_SETUP:
-        case MENU_SETUP_DASH_NEXT:
             return 0;
         case MENU_LIBRARY_SORT:
         case MENU_LIBRARY_REFRESH:
-        case MENU_SOURCE_FILTER:
-        case MENU_GAME_PREFERENCES:
-        case MENU_INGAME_PRO:
             return 2;
         case MENU_CONTROLLER_SETTINGS:
         case MENU_PADEMU:
@@ -594,6 +573,7 @@ static int settingsItemCategory(int id)
         case MENU_SMB_STATUS:
         case MENU_HOMEBREW_STORE:
             return 6;
+        case MENU_USB_DIAG:
         case MENU_DIAG_SYSTEM:
             return 8;
         case MENU_ABOUT:
@@ -612,21 +592,12 @@ static void menuInitMainMenu(void)
     submenuAppendItem(&mainMenu, -1, "Configurações do sistema", MENU_SETTINGS, -1);
     if (thmGetGuiValue() == 0) {
         submenuAppendItem(&mainMenu, -1, "Organizar biblioteca", MENU_LIBRARY_SORT, -1);
-        submenuAppendItem(&mainMenu, -1, "Filtrar por origem", MENU_SOURCE_FILTER, -1);
-        submenuAppendItem(&mainMenu, -1, "Preferências dos jogos", MENU_GAME_PREFERENCES, -1);
         submenuAppendItem(&mainMenu, -1, "Atualizar biblioteca", MENU_LIBRARY_REFRESH, -1);
         submenuAppendItem(&mainMenu, -1, "Capas dos jogos", MENU_COVER_MODE, -1);
-        submenuAppendItem(&mainMenu, -1, "Visualização da biblioteca", MENU_VIEW_LAYOUT, -1);
-        submenuAppendItem(&mainMenu, -1, "Estilo dos botões", MENU_PROMPT_STYLE, -1);
-        submenuAppendItem(&mainMenu, -1, "Restaurar aparência", MENU_RESET_APPEARANCE, -1);
-        submenuAppendItem(&mainMenu, -1, "Abrir Setup Dash", MENU_QUICK_SETUP, -1);
-        submenuAppendItem(&mainMenu, -1, "Estado da conexão SMB", MENU_SMB_STATUS, -1);
-        submenuAppendItem(&mainMenu, -1, "MAIZO Store - homebrews", MENU_HOMEBREW_STORE, -1);
         submenuAppendItem(&mainMenu, -1, "Informacoes tecnicas", MENU_DIAG_SYSTEM, -1);
-        submenuAppendItem(&mainMenu, -1, "Resolução e ajuste de tela", MENU_VIDEO_SETTINGS, -1);
-        submenuAppendItem(&mainMenu, -1, "Fontes de jogos e tela inicial", MENU_STORAGE_SETTINGS, -1);
-        submenuAppendItem(&mainMenu, -1, "Gerenciador de arquivos", MENU_FILE_MANAGER, -1);
-        submenuAppendItem(&mainMenu, -1, "Avançado: armazenamento", MENU_STORAGE_PERFORMANCE, -1);
+        submenuAppendItem(&mainMenu, -1, "Video da interface", MENU_VIDEO_SETTINGS, -1);
+        submenuAppendItem(&mainMenu, -1, "Armazenamento e fontes", MENU_STORAGE_SETTINGS, -1);
+        submenuAppendItem(&mainMenu, -1, "Configuracoes PlayStation 1", MENU_PS1_SETTINGS, -1);
     }
 #ifdef MAIZO_IGR_MENU
     {
@@ -1303,29 +1274,25 @@ void menuRenderMenu()
     guiDrawBGPlasma();
     if (thmGetGuiValue() == 0) {
         maizoDrawHeader(MAIZO_SETTINGS);
-        /* Minimal category rail: one accent marker instead of ten boxes. */
-        rmDrawRect(24, 108, 194, 288, MAIZO_SURFACE);
-        rmDrawRect(234, 108, 382, 288, MAIZO_SURFACE);
-        for (int i = 0; i < 10; i++) {
-            int y = 112 + i * 28;
-            if (i == settingsCategory)
-                rmDrawRect(28, y + 2, 3, 22, MAIZO_ACCENT);
-            maizoDrawIcon(settingsIcons[i], 38, y + 6, 15,
-                          i == settingsCategory ? MAIZO_ACCENT : MAIZO_MUTED);
-            fntRenderString(gTheme->fonts[0], 65, y + 4, ALIGN_NONE, 148, 22,
-                            settingsNames[i], i == settingsCategory ? MAIZO_TEXT : MAIZO_MUTED);
+        for (int i = 0; i < MAIZO_SETTING_CATEGORIES; i++) {
+            int y = 108 + i * 30;
+            maizoDrawRow(24, y, 204, settingsIcons[i], settingsNames[i],
+                         i == settingsCategory && !settingsFocus);
         }
-        fntRenderString(gTheme->fonts[0], 254, 117, ALIGN_NONE, 340, 23,
-                        settingsNames[settingsCategory], MAIZO_MUTED);
-        rmDrawRect(254, 142, 326, 1, MAIZO_DIVIDER);
-        int y = 160;
-        for (submenu_list_t *it = mainMenu; it; it = it->next) {
-            if (it == mainMenuCurrent && settingsFocus)
-                rmDrawRect(246, y - 1, 3, 21, MAIZO_ACCENT);
-            fntRenderString(gTheme->fonts[0], 260, y, ALIGN_NONE, 332, 23,
-                            submenuItemGetText(&it->item),
-                            it == mainMenuCurrent && settingsFocus ? MAIZO_TEXT : MAIZO_MUTED);
-            y += 31;
+        maizoDrawPanel(236, 108, 380, 288, 0);
+        int y = 130;
+        int itemIndex = 0, activeIndex = 0, first;
+        for (submenu_list_t *it = mainMenu; it; it = it->next, itemIndex++)
+            if (it == mainMenuCurrent)
+                activeIndex = itemIndex;
+        first = activeIndex >= 8 ? activeIndex - 7 : 0;
+        itemIndex = 0;
+        for (submenu_list_t *it = mainMenu; it; it = it->next, itemIndex++) {
+            if (itemIndex < first || itemIndex >= first + 8)
+                continue;
+            maizoDrawRow(244, y, 364, -1, submenuItemGetText(&it->item),
+                         it == mainMenuCurrent && settingsFocus);
+            y += 32;
         }
 #ifndef PADEMU
         if (settingsCategory == 1)
@@ -1334,7 +1301,23 @@ void menuRenderMenu()
                             "PadEmu nao incluido nesta compilacao.",
                             MAIZO_WARNING);
 #endif
-        maizoSettingsFooter(settingsQuery[0] ? "VOLTAR: LIMPAR BUSCA" : "SELECT: PESQUISAR");
+        if (!mainMenu)
+            fntRenderString(gTheme->fonts[0], 254, 194, ALIGN_NONE, 346, 60,
+                            "Nenhuma opcao disponivel nesta compilacao.", MAIZO_MUTED);
+        if (settingsCategory == 0) {
+            static const char *const animationNames[] = {"Desativadas", "Suaves", "Completas"};
+            fntRenderString(gTheme->fonts[0], 252, 373, ALIGN_NONE, 340, 24,
+                            animationNames[maizoAnimationMode()], MAIZO_MUTED);
+        } else if (settingsCategory == 2) {
+            static const char *const sortNames[] = {"Nome", "Plataforma", "Ordem de origem"};
+            int sort = 0;
+            configGetInt(configGetByType(CONFIG_OPL), "maizo_sort_mode", &sort);
+            if (sort < 0 || sort > 2)
+                sort = 0;
+            fntRenderString(gTheme->fonts[0], 252, 373, ALIGN_NONE, 340, 24,
+                            sortNames[sort], MAIZO_MUTED);
+        }
+        guiDrawSubMenuHints();
         return;
     }
 
@@ -1562,87 +1545,15 @@ void menuHandleInputMenu()
         if (id == MENU_ITEM_INFO) {
             if (selected_item && selected_item->item->current)
                 selected_item->item->execSquare(selected_item->item);
-        } else if (id == MENU_PROMPT_STYLE) {
-            if (menuCheckParentalLock() == 0)
-                guiShowPromptStyle();
-        } else if (id == MENU_VIEW_LAYOUT) {
-            const char *layouts[] = {"Carrossel", "Grade", "Lista", NULL};
-            struct UIItem ui[] = {
-                {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"Visualização da biblioteca", -1}}},
-                {UI_SPLITTER},
-                {UI_ENUM, 9010, 1, 1, -1, 0, 0, {.intvalue = {0, 0, 0, 0, layouts}}},
-                {UI_BREAK},
-                {UI_OK, 0, 1, 1, -1, 0, 0, {.label = {NULL, _STR_OK}}},
-                {UI_TERMINATOR}};
-            int layout = menuDashboardLayout();
-            diaSetInt(ui, 9010, layout);
-            if (diaExecuteDialog(ui, -1, 1, NULL) == UIID_BTN_OK) {
-                diaGetInt(ui, 9010, &layout);
-                configSetInt(configGetByType(CONFIG_OPL), "maizo_layout", layout);
-                saveConfig(CONFIG_OPL, 0);
-            }
-        } else if (id == MENU_RESET_APPEARANCE) {
-            if (menuCheckParentalLock() == 0 && guiMsgBox("Restaurar o estilo da biblioteca? Jogos, controles e rede serão preservados.", 1, NULL)) {
-                config_set_t *cfg = configGetByType(CONFIG_OPL);
-                configSetInt(cfg, "maizo_layout", 0);
-                configSetInt(cfg, "maizo_animation_mode", 2);
-                configSetInt(cfg, "maizo_animations", 1);
-                configSetInt(cfg, "maizo_cover_mode", 1);
-                configSetInt(cfg, "maizo_sort_mode", 0);
-                menuDashboardInvalidate();
-                saveConfig(CONFIG_OPL, 0);
-            }
-        } else if (id == MENU_QUICK_SETUP) {
-            if (menuCheckParentalLock() == 0)
-                guiShowSetupDash(0);
-        } else if (id == MENU_SETUP_DASH_NEXT) {
-            if (menuCheckParentalLock() == 0)
-                guiScheduleSetupDash();
-        } else if (id == MENU_SMB_STATUS) {
-            char status[192];
-            int connected = menuMaizoSourceAvailable(MAIZO_SOURCE_SMB);
-            snprintf(status, sizeof(status), "SMB: %s | código %d | porta %d | pasta %.31s", connected ? "disponível" : "não conectado", gNetworkStartup, gPCPort, gPCShareName);
-            guiMsgBox(status, 0, NULL);
-            if (menuCheckParentalLock() == 0 && guiMsgBox("Abrir configuração de rede para conectar ou corrigir?", 1, NULL))
-                guiShowNetConfig();
-        } else if (id == MENU_PAD_HELP) {
-#ifdef PADEMU
-            guiMsgBox("USB e Bluetooth ativos no menu, sem iniciar jogo. A emulação nos jogos é independente. Segure L1+R1+START no controle original para resgate temporário; solte para voltar.", 0, NULL);
-            guiGameShowUsbDiagnostics();
-#endif
-        } else if (id == MENU_SOURCE_FILTER || id == MENU_LIBRARY_SORT || id == MENU_COVER_MODE || id == MENU_ANIMATIONS) {
-            const char *sortNames[] = {"Nome", "Plataforma", "Origem", NULL};
-            const char *animationNames[] = {"Desligadas", "Suaves", "Completas", NULL};
-            const char *coverNames[] = {"Ocultar", "Mostrar", NULL};
-            const char **names = id == MENU_LIBRARY_SORT ? sortNames : id == MENU_ANIMATIONS ? animationNames :
-                                                                   id == MENU_COVER_MODE     ? coverNames :
-                                                                                               (const char **)sourceNames;
-            const char *key = id == MENU_LIBRARY_SORT ? "maizo_sort_mode" : id == MENU_ANIMATIONS ? "maizo_animation_mode" :
-                                                                        id == MENU_COVER_MODE     ? "maizo_cover_mode" :
-                                                                                                    "maizo_source_filter";
-            int value = id == MENU_COVER_MODE ? 1 : id == MENU_ANIMATIONS ? maizoAnimationMode() :
-                                                                            0;
-            int max = id == MENU_SOURCE_FILTER ? MAIZO_SOURCE_COUNT : id == MENU_COVER_MODE ? 2 :
-                                                                                              3;
-            struct UIItem choices[] = {
-                {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {submenuItemGetText(&mainMenuCurrent->item), -1}}},
-                {UI_SPLITTER},
-                {UI_ENUM, 9001, 1, 1, -1, 0, 0, {.intvalue = {0, 0, 0, 0, names}}},
-                {UI_BREAK},
-                {UI_OK, 0, 1, 1, -1, 0, 0, {.label = {NULL, _STR_OK}}},
-                {UI_TERMINATOR}};
+        } else if (id == MENU_LIBRARY_SORT) {
+            int mode = 0;
             if (menuCheckParentalLock() == 0) {
-                configGetInt(configGetByType(CONFIG_OPL), key, &value);
-                diaSetInt(choices, 9001, value >= 0 && value < max ? value : 0);
-                if (diaExecuteDialog(choices, -1, 1, NULL) == UIID_BTN_OK) {
-                    diaGetInt(choices, 9001, &value);
-                    configSetInt(configGetByType(CONFIG_OPL), key, value);
-                    if (id == MENU_ANIMATIONS)
-                        configSetInt(configGetByType(CONFIG_OPL), "maizo_animations", value != 0);
-                    saveConfig(CONFIG_OPL, 1);
-                    if (id == MENU_LIBRARY_SORT)
-                        menuDashboardInvalidate();
-                }
+                configGetInt(configGetByType(CONFIG_OPL), "maizo_sort_mode", &mode);
+                if (mode < 0 || mode > 2)
+                    mode = 0;
+                configSetInt(configGetByType(CONFIG_OPL), "maizo_sort_mode", (mode + 1) % 3);
+                saveConfig(CONFIG_OPL, 1);
+                menuDashboardInvalidate();
             }
         } else if (id == MENU_LIBRARY_REFRESH) {
             for (menu_list_t *source = menu; source; source = source->next) {
@@ -1653,8 +1564,20 @@ void menuHandleInputMenu()
                 }
             }
             menuDashboardInvalidate();
+        } else if (id == MENU_COVER_MODE) {
+            int show = 1;
+            if (menuCheckParentalLock() == 0) {
+                configGetInt(configGetByType(CONFIG_OPL), "maizo_cover_mode", &show);
+                configSetInt(configGetByType(CONFIG_OPL), "maizo_cover_mode", !show);
+                saveConfig(CONFIG_OPL, 1);
+            }
         } else if (id == MENU_DIAG_SYSTEM) {
             guiShowSupremeDiagnostics();
+        } else if (id == MENU_ANIMATIONS) {
+            int mode = (maizoAnimationMode() + 1) % 3;
+            configSetInt(configGetByType(CONFIG_OPL), "maizo_animation_mode", mode);
+            configSetInt(configGetByType(CONFIG_OPL), "maizo_animations", mode != 0);
+            saveConfig(CONFIG_OPL, 1);
 #ifdef PADEMU
         } else if (id == MENU_PADEMU) {
             if (menuCheckParentalLock() == 0)
@@ -2082,82 +2005,44 @@ void menuRenderInfo(void)
     item_list_t *list = selected_item->item->userdata;
 
     if (thmGetGuiValue() == 0) {
+        const char *identity = NULL;
+        char path[256];
+        int mode = list->mode;
         submenu_list_t *current = selected_item->item->current;
         if (!current || !selected_item->item->visible) {
-            detailFocus = detailReturn = 0;
             guiSwitchScreen(GUI_SCREEN_MAIN);
             return;
         }
-        const char *identity = list->itemGetStartup ? list->itemGetStartup(list, current->item.id) : "";
-        int mode = list->mode;
-        int h = gTheme->usedHeight;
-        const int coverX = 32, coverY = 126, coverW = 150, coverH = 203;
-        const char *platform = mode == APP_MODE ? "Homebrew" : mode == PS1_MODE ? "PlayStation 1" :
-                                                                                  "PlayStation 2";
-        int canConfigure = !(list->flags & MODE_FLAG_NO_COMPAT) || (mode == APP_MODE && gEnableWrite);
-        int buttons = canConfigure ? 2 : 1;
-        if (detailFocus >= buttons)
-            detailFocus = 0;
-        rmDrawRect(0, 0, 640, h, MAIZO_BLACK);
+        if (list->itemGetStartup)
+            identity = list->itemGetStartup(list, current->item.id);
+        if (mode == APP_MODE && appGetItemPath(current->item.id, path, sizeof(path)))
+            identity = path;
+        guiDrawBGPlasma();
         maizoDrawBrand();
-        fntRenderString(gTheme->fonts[0], 608, 20, ALIGN_RIGHT, 180, 26, "DETALHES DO JOGO", MAIZO_MUTED);
-        fntRenderString(gTheme->fonts[0], 32, 66, ALIGN_NONE, 576, 43, submenuItemGetText(&current->item), MAIZO_TEXT);
-        maizoDrawPanel(coverX, coverY, coverW, coverH, 0);
-        GSTEXTURE *cover = thmSupremeDetailArt(list, current->item.id, 0);
-        if (cover && cover->Mem && cover->Width && cover->Height) {
-            int ch = coverH - 10, cw = rmWideScale(ch * cover->Width / cover->Height);
-            if (cw > coverW - 10) {
-                ch = ch * (coverW - 10) / cw;
-                cw = coverW - 10;
-            }
-            rmDrawPixmap(cover, coverX + coverW / 2, coverY + coverH / 2, ALIGN_CENTER, cw, ch, SCALING_NONE, gDefaultCol);
-        } else {
-            maizoDrawIcon(mode == APP_MODE ? MAIZO_ICON_APPS : mode == PS1_MODE ? MAIZO_ICON_PS1 :
-                                                                                  MAIZO_ICON_PS2,
-                          coverX + 52, coverY + 64, 48, MAIZO_BRIGHT);
-            fntRenderString(gTheme->fonts[0], coverX + coverW / 2, coverY + 126, ALIGN_CENTER, coverW - 14, 24, "Sem capa", MAIZO_MUTED);
-        }
-        fntRenderString(gTheme->fonts[0], 198, 126, ALIGN_NONE, 410, 25, platform, MAIZO_BRIGHT);
-        char metadata[160];
-        snprintf(metadata, sizeof(metadata), "%s  |  %s", identity ? identity : "", sourceNames[dashboardSource(list)]);
-        fntRenderString(gTheme->fonts[0], 198, 155, ALIGN_NONE, 410, 24, metadata, MAIZO_MUTED);
-        _menuRequestConfig();
-        char genre[64] = {0}, players[32] = {0}, year[24] = {0};
-        if (itemConfig && configRequestOwner == selected_item->item && itemConfigId == current->item.id) {
-            configGetStrCopy(itemConfig, "#Genre", genre, sizeof(genre));
-            configGetStrCopy(itemConfig, "#Players", players, sizeof(players));
-            configGetStrCopy(itemConfig, "#Release", year, sizeof(year));
-        }
-        snprintf(metadata, sizeof(metadata), "%s%s%s%s%s", genre, genre[0] && players[0] ? " | " : "", players, (genre[0] || players[0]) && year[0] ? " | " : "", year);
-        if (metadata[0])
-            fntRenderString(gTheme->fonts[0], 198, 182, ALIGN_NONE, 410, 24, metadata, MAIZO_MUTED);
-        for (int slot = 1; slot <= 2; slot++) {
-            const int x = 198 + (slot - 1) * 208, y = 213, w = 200, sh = 116;
-            maizoDrawPanel(x, y, w, sh, 0);
-            GSTEXTURE *shot = thmSupremeDetailArt(list, current->item.id, slot);
-            if (shot && shot->Mem && shot->Width && shot->Height) {
-                int ch = sh - 8, cw = rmWideScale(ch * shot->Width / shot->Height);
-                if (cw > w - 8) {
-                    ch = ch * (w - 8) / cw;
-                    cw = w - 8;
-                }
-                rmDrawPixmap(shot, x + w / 2, y + sh / 2, ALIGN_CENTER, cw, ch, SCALING_NONE, gDefaultCol);
-            } else {
-                maizoDrawIcon(MAIZO_ICON_VIDEO, x + 85, y + 27, 30, MAIZO_DISABLED);
-                fntRenderString(gTheme->fonts[0], x + w / 2, y + 67, ALIGN_CENTER, w - 12, 22, slot == 1 ? "Sem imagem" : "Sem segunda imagem", MAIZO_MUTED);
-            }
-        }
-        for (int i = 0; i < buttons; i++) {
-            int x = 32 + i * 292;
-            maizoDrawPanel(x, h - 129, canConfigure ? 280 : 576, 51, i == detailFocus);
-            maizoDrawIcon(i == 0 ? MAIZO_ICON_PLAY : MAIZO_ICON_SETTINGS, x + 13, h - 116, 25, MAIZO_BRIGHT);
-            fntRenderString(gTheme->fonts[0], x + 48, h - 114, ALIGN_NONE, 225, 28, i == 0 ? "Iniciar" : "Configurar jogo", MAIZO_TEXT);
-        }
-        rmDrawRect(0, h - 62, 640, 62, MAIZO_SURFACE);
-        maizoDrawPromptHint(gSelectButton == KEY_CIRCLE ? CIRCLE_ICON : CROSS_ICON, 32, h - 38, "Selecionar");
-        maizoDrawPromptHint(gSelectButton == KEY_CIRCLE ? CROSS_ICON : CIRCLE_ICON, 202, h - 38, "Voltar");
-        if (canConfigure)
-            maizoDrawPromptHint(TRIANGLE_ICON, 355, h - 38, "Configurar");
+        fntRenderString(gTheme->fonts[0], 608, 20, ALIGN_RIGHT, 160, 28,
+                        "INFORMACOES", MAIZO_MUTED);
+        maizoDrawPanel(30, 110, 580, 285, 0);
+        maizoDrawIcon(mode == APP_MODE ? MAIZO_ICON_APPS :
+                      mode == PS1_MODE ? MAIZO_ICON_PS1 :
+                                         MAIZO_ICON_PS2,
+                      44, 126, 40, MAIZO_BRIGHT);
+        fntRenderString(gTheme->fonts[0], 98, 132, ALIGN_NONE, 486, 52,
+                        submenuItemGetText(&current->item), MAIZO_TEXT);
+        maizoDrawSeparator(44, 198, 548);
+        fntRenderString(gTheme->fonts[0], 48, 215, ALIGN_NONE, 520, 30,
+                        mode == APP_MODE ? "Aplicativo ELF" :
+                        mode == PS1_MODE ? "PlayStation 1" :
+                                           "PlayStation 2",
+                        MAIZO_MUTED);
+        if (identity && identity[0]) {
+            fntRenderString(gTheme->fonts[0], 48, 264, ALIGN_NONE, 520, 26,
+                            "Identificador / origem:", MAIZO_MUTED);
+            fntRenderString(gTheme->fonts[0], 48, 294, ALIGN_NONE, 520, 50,
+                            identity, MAIZO_TEXT);
+        } else
+            fntRenderString(gTheme->fonts[0], 48, 270, ALIGN_NONE, 520, 35,
+                            "Identificador nao informado", MAIZO_MUTED);
+        guiDrawSubMenuHints();
         return;
     }
 
@@ -2289,33 +2174,9 @@ void menuRenderGameMenu()
             int focused;
             if (index < first || index >= first + rows)
                 continue;
-            focused = it == gameMenuCurrent;
-            rmDrawRect(rx + 10, y, rw - 20, 35,
-                       focused ? MAIZO_CARD : MAIZO_SURFACE);
-            if (focused)
-                rmDrawRect(rx + 10, y, 3, 35, MAIZO_ACCENT);
-            maizoDrawIcon(it->item.id == GAME_SAVE_CHANGES ?
-                              MAIZO_ICON_CHECK :
-                          it->item.id == GAME_DELETE_GAME ||
-                                  it->item.id == GAME_REMOVE_CHANGES ?
-                              MAIZO_ICON_DELETE :
-                          it->item.id == GAME_CHEAT_SETTINGS ?
-                              MAIZO_ICON_CHEATS :
-                          it->item.id == GAME_VMC_SETTINGS ?
-                              MAIZO_ICON_CARD :
-                          it->item.id == GAME_GSM_SETTINGS ?
-                              MAIZO_ICON_VIDEO :
-                              MAIZO_ICON_SETTINGS,
-                          rx + 22, y + 8, 19,
-                          focused ? MAIZO_BRIGHT : MAIZO_MUTED);
-            fntRenderString(gTheme->fonts[0], rx + 52, y + 8,
-                            ALIGN_NONE, rw - 93, 25,
-                            submenuItemGetText(&it->item),
-                            focused ? MAIZO_TEXT : MAIZO_MUTED);
-            maizoDrawIcon(MAIZO_ICON_CONFIRM, rx + rw - 35,
-                          y + 9, 16,
-                          focused ? MAIZO_BRIGHT : MAIZO_DISABLED);
-            y += 38;
+            maizoDrawRow(244, y, 364, -1, submenuItemGetText(&it->item),
+                         it == gameMenuCurrent);
+            y += 35;
         }
         if (index > rows) {
             char position[32];
@@ -2473,34 +2334,11 @@ void menuRenderAppMenu()
                             selected_item->item->current->item.text :
                             "APLICATIVO",
                         MAIZO_TEXT);
-        maizoDrawSeparator(43, 295, 168);
-        fntRenderString(gTheme->fonts[0], 45, 317,
-                        ALIGN_NONE, 168, 26,
-                        "APLICATIVO / ELF", MAIZO_MUTED);
-        maizoDrawPanel(241, 110, 371, 278, 0);
-        fntRenderString(gTheme->fonts[0], 257, 128,
-                        ALIGN_NONE, 329, 30,
-                        "GERENCIAR APLICATIVO", MAIZO_TEXT);
-        maizoDrawSeparator(254, 161, 338);
-        pos = 0;
-        for (it = appMenu; it; it = it->next, pos++) {
-            int focused = it == appMenuCurrent;
-            if (pos < first || pos >= first + 5)
-                continue;
-            rmDrawRect(252, y, 350, 39,
-                       focused ? MAIZO_CARD : MAIZO_SURFACE);
-            if (focused)
-                rmDrawRect(252, y, 3, 39, MAIZO_ACCENT);
-            maizoDrawIcon(it->item.id == 1 ?
-                              MAIZO_ICON_DELETE :
-                              MAIZO_ICON_FILE,
-                          266, y + 9, 22,
-                          focused ? MAIZO_BRIGHT : MAIZO_MUTED);
-            fntRenderString(gTheme->fonts[0], 300, y + 10,
-                            ALIGN_NONE, 277, 28,
-                            submenuItemGetText(&it->item),
-                            focused ? MAIZO_TEXT : MAIZO_MUTED);
-            y += 42;
+        maizoDrawPanel(30, 132, 582, 245, 0);
+        for (item = appMenu; item; item = item->next, index++) {
+            maizoDrawRow(48, y, 522, -1, submenuItemGetText(&item->item),
+                         item == appMenuCurrent);
+            y += 36;
         }
         maizoSettingsFooter("APLICATIVO");
         return;

@@ -101,12 +101,9 @@ int diaShowKeyb(char *text, int maxLen, int hide_text, const char *title)
         rmStartFrame();
         guiDrawBGPlasma();
         if (thmGetGuiValue() == 0) {
-            rmDrawRect(0, 0, screenWidth, gTheme->usedHeight, MAIZO_BLACK);
-            maizoDrawPanel(28, 88, screenWidth - 56,
-                           gTheme->usedHeight - 153, 0);
+            maizoDrawPanel(24, 78, screenWidth - 48,
+                           gTheme->usedHeight - 133, 0);
             maizoDrawBrand();
-            fntRenderString(gTheme->fonts[0], screenWidth - 32, 20,
-                            ALIGN_RIGHT, 190, 27, "TECLADO", MAIZO_MUTED);
         } else
             rmDrawRect(0, 0, screenWidth, screenHeight, gColDarker);
 
@@ -120,16 +117,13 @@ int diaShowKeyb(char *text, int maxLen, int hide_text, const char *title)
                 rmDrawLine(25, 38, 615, 38, gColWhite);
         }
 
-        if (thmGetGuiValue() == 0) {
-            rmDrawRect(41, 105, screenWidth - 82, 36, MAIZO_CARD);
-            rmDrawRect(41, 105, 3, 36, MAIZO_ACCENT);
-        }
-        fntRenderString(gTheme->fonts[0], 51, 114, ALIGN_NONE,
-                        screenWidth - 108, 28,
+        // Text
+        fntRenderString(gTheme->fonts[0], 50, 120, ALIGN_NONE, 0, 0,
                         hide_text ? (mask_buffer ? mask_buffer : "") : text,
                         thmGetGuiValue() == 0 ? MAIZO_TEXT : gTheme->textColor);
-        if (thmGetGuiValue() != 0)
-            rmDrawLine(25, 145, 615, 145, gColWhite);
+
+        // separating line for simpler orientation
+        rmDrawLine(25, 138, 615, 138, gColWhite);
 
         for (j = 0; j < KEYB_HEIGHT; j++) {
             for (i = 0; i < KEYB_WIDTH; i++) {
@@ -351,18 +345,14 @@ static int diaShowColSel(unsigned char *r, unsigned char *g, unsigned char *b)
         rmStartFrame();
         guiDrawBGPlasma();
         if (thmGetGuiValue() == 0) {
-            rmDrawRect(0, 0, screenWidth, gTheme->usedHeight, MAIZO_BLACK);
+            maizoDrawPanel(24, 38, screenWidth - 48,
+                           gTheme->usedHeight - 98, 0);
             maizoDrawBrand();
-            maizoDrawPanel(33, 100, screenWidth - 66, 285, 0);
-            fntRenderString(gTheme->fonts[0], 34, 73,
-                            ALIGN_NONE, 540, 28,
-                            "PERSONALIZAR / COR RGB", MAIZO_TEXT);
-        } else {
+        } else
             rmDrawRect(0, 0, screenWidth, screenHeight, gColDarker);
-            fntRenderString(gTheme->fonts[0], 50, 50, ALIGN_NONE, 0, 0,
-                            _l(_STR_COLOR_SELECTION),
-                            GS_SETREG_RGBA(0x60, 0x60, 0x60, 0x80));
-        }
+
+        // "Color selection"
+        fntRenderString(gTheme->fonts[0], 50, 50, ALIGN_NONE, 0, 0, _l(_STR_COLOR_SELECTION), GS_SETREG_RGBA(0x60, 0x60, 0x60, 0x80));
 
         // 3 bars representing the colors...
         size_t co;
@@ -914,54 +904,39 @@ void diaRenderUI(struct UIItem *ui, short inMenu, struct UIItem *cur, int haveFo
             scroll = 0;
             lastUI = ui;
         }
+        const char *title = "OPCOES";
+        int total = diaLayout(ui, cur, haveFocus, 1, 0, &focusY);
+        int top = 110, bottom = gTheme->usedHeight - 94;
+        int maxScroll = total > bottom ? total - bottom : 0;
         if (ui->type == UI_LABEL) {
-            const char *heading = diaGetLocalisedText(ui->label.text,
-                                                      ui->label.stringId);
-            if (heading && heading[0])
-                title = heading;
+            const char *label = diaGetLocalisedText(ui->label.text, ui->label.stringId);
+            if (label && label[0])
+                title = label;
         }
-        total = maizoDialogLayout(ui, cur, haveFocus, 0, &focusY, 1);
-        maxScroll = total > bottom ? total - bottom : 0;
         if (cur && focusY - scroll < top)
             scroll = focusY - top;
-        if (cur && focusY - scroll > bottom - 21)
-            scroll = focusY - (bottom - 21);
+        if (cur && focusY - scroll > bottom)
+            scroll = focusY - bottom;
         if (scroll < 0)
             scroll = 0;
         if (scroll > maxScroll)
             scroll = maxScroll;
-
-        rmDrawRect(0, 0, screenWidth, gTheme->usedHeight, MAIZO_BLACK);
-        rmDrawRect(0, 70, screenWidth, 1, MAIZO_DIVIDER);
+        maizoDrawPanel(24, 94, screenWidth - 48,
+                       gTheme->usedHeight - 178, 0);
         maizoDrawBrand();
-        char headingPath[160];
-        const char *section = menuSettingsBreadcrumb();
-        if (section) {
-            snprintf(headingPath, sizeof(headingPath), "%s / %s", section, title);
-            title = headingPath;
-        }
-        fntRenderString(gTheme->fonts[0], 35, 79, ALIGN_NONE,
-                        screenWidth - 70, 30, title, MAIZO_TEXT);
-        maizoDialogLayout(ui, cur, haveFocus, scroll, &focusY, 0);
+        fntRenderString(gTheme->fonts[0], screenWidth - 30, 20,
+                        ALIGN_RIGHT, screenWidth - 210, 30, title, MAIZO_MUTED);
+        diaLayout(ui, cur, haveFocus, 0, scroll, &focusY);
         if (maxScroll > 0) {
-            int track = gTheme->usedHeight - 222;
+            int track = gTheme->usedHeight - 210;
             int thumb = track * (bottom - top) / (total - top);
             if (thumb < 12)
                 thumb = 12;
-            rmDrawRect(screenWidth - 25, 122, 2, track, MAIZO_DIVIDER);
-            rmDrawRect(screenWidth - 25,
-                       122 + scroll * (track - thumb) / maxScroll,
+            rmDrawRect(screenWidth - 31, 108, 2, track, MAIZO_DIVIDER);
+            rmDrawRect(screenWidth - 31,
+                       108 + scroll * (track - thumb) / maxScroll,
                        2, thumb, MAIZO_ACCENT);
         }
-        rmDrawRect(0, gTheme->usedHeight - 65,
-                   screenWidth, 65, MAIZO_SURFACE);
-        rmDrawRect(0, gTheme->usedHeight - 65,
-                   screenWidth, 1, MAIZO_DIVIDER);
-        if (cur && cur->hintId >= 0)
-            fntRenderString(gTheme->fonts[0], 38, gTheme->usedHeight - 60, ALIGN_NONE,
-                            screenWidth - 70, 20, _l(cur->hintId), MAIZO_MUTED);
-        maizoDrawPromptHint(gSelectButton == KEY_CIRCLE ? CIRCLE_ICON : CROSS_ICON, 38, gTheme->usedHeight - 38, "Selecionar");
-        maizoDrawPromptHint(gSelectButton == KEY_CIRCLE ? CROSS_ICON : CIRCLE_ICON, 208, gTheme->usedHeight - 38, "Voltar");
     } else {
         diaLayout(ui, cur, haveFocus, 0, 0, &focusY);
     }

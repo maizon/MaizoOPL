@@ -244,51 +244,22 @@ void maizoDrawPanel(int x, int y, int width, int height, int focused)
         rmDrawRect(x, y, 3, height, MAIZO_ACCENT);
 }
 
-#ifdef PADEMU
-static unsigned int maizoBtStatusFrame;
-static int maizoBtPortStatus[2];
-static int maizoBtPortType[2];
-
-static void maizoDrawBluetoothStatus(void)
+void maizoDrawRow(int x, int y, int width, int icon, const char *label, int selected)
 {
-    int i, ready = -1, linking = -1, w, h;
-    rmGetScreenExtents(&w, &h);
-    /* Read the actual IOP HID state, not the last clicked address. */
-    if (!maizoBtStatusFrame || guiFrameId - maizoBtStatusFrame >= 60) {
-        maizoBtStatusFrame = guiFrameId ? guiFrameId : 1;
-        for (i = 0; i < 2; i++) {
-            u8 type = 0, addr[6];
-            maizoBtPortStatus[i] = ds34bt_get_status(i);
-            maizoBtPortType[i] = 0;
-            if (maizoBtPortStatus[i] & DS34BT_STATE_RUNNING) {
-                if (ds34bt_get_pad_info(i, &type, addr))
-                    maizoBtPortType[i] = type;
-            }
-        }
-    }
-    for (i = 0; i < 2; i++) {
-        if (maizoBtPortStatus[i] & DS34BT_STATE_RUNNING) {
-            ready = i;
-            break;
-        }
-        if (maizoBtPortStatus[i] & DS34BT_STATE_CONNECTED)
-            linking = i;
-    }
-    /* Bottom-right, above the button hints. Omit it when no pad is present. */
-    if (ready >= 0) {
-        maizoDrawIcon(MAIZO_ICON_PAD, w - 183, h - 65, 19, MAIZO_ACCENT);
-        fntRenderString(gTheme->fonts[0], w - 160, h - 64, ALIGN_NONE, 144, 21,
-                        maizoBtPortType[ready] == MAIZO_BT_PAD_DS4 ?
-                            (ready == 0 ? "DUALSHOCK 4  P1" : "DUALSHOCK 4  P2") :
-                            (ready == 0 ? "CONTROLE BT  P1" : "CONTROLE BT  P2"),
-                        MAIZO_TEXT);
-    } else if (linking >= 0) {
-        maizoDrawIcon(MAIZO_ICON_BLUETOOTH, w - 183, h - 65, 19, MAIZO_MUTED);
-        fntRenderString(gTheme->fonts[0], w - 160, h - 64, ALIGN_NONE, 144, 21,
-                        "CONECTANDO BT...", MAIZO_MUTED);
-    }
+    if (selected)
+        rmDrawRect(x, y + 1, 3, 23, MAIZO_ACCENT);
+    if (icon >= 0)
+        maizoDrawIcon(icon, x + 10, y + 2, 20, selected ? MAIZO_BRIGHT : MAIZO_MUTED);
+    fntRenderString(gTheme->fonts[0], x + (icon >= 0 ? 38 : 12), y + 3,
+                    ALIGN_NONE, width - (icon >= 0 ? 44 : 16), 26,
+                    label ? label : "", selected ? MAIZO_TEXT : MAIZO_MUTED);
 }
-#endif
+
+void maizoDrawSeparator(int x, int y, int width)
+{
+    if (width > 0)
+        rmDrawRect(x, y, width, 1, MAIZO_DIVIDER);
+}
 
 void maizoDrawHeader(int tab)
 {
@@ -302,7 +273,10 @@ void maizoDrawHeader(int tab)
     fntRenderString(gTheme->fonts[0], w - 28, 25, ALIGN_RIGHT, 186, 24,
                     page[tab], MAIZO_TEXT);
     maizoDrawBrand();
-#ifdef PADEMU
-    maizoDrawBluetoothStatus();
-#endif
+    {
+        int width, height;
+        rmGetScreenExtents(&width, &height);
+        fntRenderString(gTheme->fonts[0], width - 28, 20, ALIGN_RIGHT, 165, 26,
+                        names[tab], MAIZO_MUTED);
+    }
 }

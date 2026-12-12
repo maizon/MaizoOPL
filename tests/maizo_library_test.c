@@ -135,7 +135,6 @@ int main(void)
 {
     testLibrary();
     testLargeRefresh();
-    testCarouselNeighbours();
-    puts("MAIZO library: deduplication, origin, tabs, favorites, hotplug and 12000-item navigation passed");
+    puts("MAIZO library: stable sources, sort modes, favorites, hotplug and 12000-item navigation passed");
     return 0;
 }

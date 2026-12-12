@@ -273,10 +273,7 @@ void guiShowSupremeDiagnostics(void)
     snprintf(video, sizeof(video), "Area da interface: %d x %d",
              screenWidth, gTheme ? gTheme->usedHeight : screenHeight);
 #ifdef PADEMU
-    snprintf(features, sizeof(features),
-             maizoIsPhysicalRescueMode() ?
-                 "Resgate PS2; solte L1+R1+START para reativar USB/BT" :
-                 "PadEmu: ativo; emergencia PS2: segure L1+R1+START");
+    snprintf(features, sizeof(features), "PadEmu: incluido nesta compilacao");
 #else
     snprintf(features, sizeof(features), "PadEmu: nao incluido nesta compilacao");
 #endif
@@ -2115,7 +2112,7 @@ static void guiShow()
     if (screenHandlerTarget) {
         u8 alpha;
         const u8 transition_frames = thmGetGuiValue() == 0 ?
-                                         (maizoAnimationMode() == 1 ? 6 : 8) :
+                                         (maizoAnimationMode() == 1 ? 10 : 16) :
                                          26;
         if (transIndex < (transition_frames / 2)) {
             // Fade-out old screen

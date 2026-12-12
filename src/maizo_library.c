@@ -123,13 +123,13 @@ void maizoLibrarySortMode(maizo_library_t *library, int mode)
         maizo_entry_t *entry = &library->entries[read];
         size_t scan;
         int duplicate = 0;
-        /* A disc ID identifies metadata, not an installation. Preserve even
-         * same-ID entries from one source, unless it is the same list item. */
+        /* Separate devices with the same disc ID are distinct installations.
+         * Deduplicate only repeated items from the same real source. */
         for (scan = write; scan > 0; scan--) {
             maizo_entry_t *previous = &library->entries[scan - 1];
             if (compareIdentity(previous, entry) != 0)
                 break;
-            if (previous->owner == entry->owner && previous->item == entry->item && entry->item != NULL) {
+            if (previous->owner == entry->owner) {
                 previous->favorite |= entry->favorite;
                 duplicate = 1;
                 break;
