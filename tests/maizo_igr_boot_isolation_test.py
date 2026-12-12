@@ -25,7 +25,7 @@ select = sky.split("voidmaizoSkySelect(", 1)[1].split("voidmaizoSkyPrepare(", 1)
 assert "skyPending=1;" in re.sub(r"\s+", "", select)
 for unsafe in ("skyValid(", "mzSkyRange(", "mzSkyFogCodeOK(", "mzSkyReloadCodeOK("):
     assert unsafe not in select
-prepare = sky.split("void maizoSkyPrepare(", 1)[1].split("int maizoSkyAvailable(", 1)[0]
+prepare = sky.split("voidmaizoSkyPrepare(", 1)[1].split("intmaizoSkyAvailable(", 1)[0]
 assert "skyValid(p,0)" in prepare
 assert "mzSkyFogCodeOK(" in prepare
 assert "mzSkyReloadCodeOK(" in prepare
