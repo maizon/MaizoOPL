@@ -12,8 +12,7 @@
 #include "../../pademu/maizotwin.h"
 #include "../../pademu/maizohid.h"
 #include "../../pademu/maizohid_usb.h"
-#include "../../pademu/maizo_input_decode.h"
-#include "../../pademu/maizox360_usb.h"
+#include "../../pademu/maizohid_latch.h"
 #include "../../../include/maizo_menu_input.h"
 
 IRX_ID("ds34usb", 1, 1);
@@ -119,59 +118,20 @@ typedef struct
 static maizo_usb_diag_item usb_diag[MAIZO_USB_DIAG_MAX];
 static u8 usb_diag_count;
 
-static void usb_diag_set_state(int devId, u8 state)
-{
-    int i;
-    for (i = 0; i < usb_diag_count; i++)
-        if (usb_diag[i].devId == devId) {
-            usb_diag[i].state = state;
-            break;
-        }
-}
-
-static void usb_diag_observe(int devId, UsbDeviceDescriptor *device)
-{
-    int i;
-    UsbConfigDescriptor *config;
-    UsbInterfaceDescriptor *interface;
-    maizo_usb_diag_item *item;
-
-    for (i = 0; i < usb_diag_count; i++)
-        if (usb_diag[i].devId == devId)
-            break;
-    if (i == usb_diag_count) {
-        if (usb_diag_count >= MAIZO_USB_DIAG_MAX)
-            return;
-        usb_diag_count++;
-    }
-
-    item = &usb_diag[i];
-    mips_memset(item, 0, sizeof(*item));
-    item->devId = devId;
-    item->vid = device->idVendor;
-    item->pid = device->idProduct;
-    item->dev_class = device->bDeviceClass;
-    /* 1=seen, 2=accepted by PadEmu, 3=configuring, 4=ready,
-     * 5=driver error, 6=disconnected. */
-    item->state = 1;
-    if ((device->idVendor == MAIZOHID_VID && device->idProduct == MAIZOHID_PID) ||
-        (device->idVendor == MAIZOTWIN_VID && device->idProduct == MAIZOTWIN_PID) ||
-        (device->idVendor == DS34_VID &&
-         (device->idProduct == DS3_PID || device->idProduct == DS4_PID ||
-          device->idProduct == DS4_PID_SLIM)))
-        item->state = 2;
-
-    config = (UsbConfigDescriptor *)UsbGetDeviceStaticDescriptor(devId, device, USB_DT_CONFIG);
-    if (!config || config->bLength < sizeof(UsbConfigDescriptor) ||
-        config->wTotalLength < sizeof(UsbConfigDescriptor) + sizeof(UsbInterfaceDescriptor))
-        return;
-    item->interfaces = config->bNumInterfaces;
-    interface = (UsbInterfaceDescriptor *)((char *)config + config->bLength);
-    item->iface_class = interface->bInterfaceClass;
-    item->iface_subclass = interface->bInterfaceSubClass;
-    item->iface_protocol = interface->bInterfaceProtocol;
-    item->endpoints = interface->bNumEndpoints;
-}
+/* Menu USB HID is sampled asynchronously too. The previous RPC handler
+ * waited for every interrupt-IN completion and could stall the whole
+ * dashboard by hundreds of milliseconds under fast navigation. */
+static volatile u8 hid_stream_state[MAX_PADS];
+static volatile int hid_stream_result[MAX_PADS], hid_stream_bytes[MAX_PADS];
+static volatile unsigned int hid_stream_generation[MAX_PADS];
+static volatile u8 hid_report_ready[MAX_PADS];
+static u16 hid_pending[MAX_PADS];
+static u8 hid_stream_buffers[MAX_PADS][MAX_BUFFER_SIZE] __attribute__((aligned(4)));
+static int hid_stream_thread_id = -1;
+static void hid_stream_thread(void *arg);
+static void hid_stream_callback(int result, int bytes, void *arg);
+static u8 maizo_usb_reports, maizo_usb_error;
+static u16 maizo_usb_vid, maizo_usb_pid, maizo_usb_packet, maizo_usb_report_bits;
 
 
 
@@ -444,7 +404,13 @@ int usb_disconnect(int devId)
 
 static void usb_release(int pad)
 {
-    usb_diag_set_state(ds34pad[pad].devId, 5);
+    int state;
+    CpuSuspendIntr(&state);
+    hid_stream_generation[pad]++;
+    hid_stream_state[pad] = 0;
+    hid_pending[pad] = 0;
+    hid_report_ready[pad] = 0;
+    CpuResumeIntr(state);
     if (pad == twin_root) {
         int secondary = twin_slots[1];
         twin_root = -1;
@@ -650,9 +616,6 @@ static void readReport(u8 *data, int bytes, int pad)
     if (ds34pad[pad].type == MAIZOHID) {
         u16 oldButtons = ds34pad[pad].ds2.nButtonState;
         if (maizohid_decode(&ds34pad[pad].hid_layout, data, bytes, &ds34pad[pad].ds2)) {
-            captureButtons[pad] = (u16)~ds34pad[pad].ds2.nButtonState;
-            maizoRemapHid(&ds34pad[pad].ds2, maizoProfiles);
-            maizo_usb_stage = MAIZO_USB_READY;
             hid_report_ready[pad] = 1;
             hid_pending[pad] |=
                 maizohid_press_edges(oldButtons, ds34pad[pad].ds2.nButtonState);
@@ -664,7 +627,6 @@ static void readReport(u8 *data, int bytes, int pad)
     /* Reject truncated Sony reports before interpreting their controls.
      * A newly connected pad must publish a complete report first. */
     if (data[0] && bytes >= 48) {
-        u16 oldButtons = ds34pad[pad].ds2.nButtonState;
         hid_report_ready[pad] = 1;
 
         if (ds34pad[pad].type == DS3) {
@@ -945,8 +907,41 @@ static void hid_stream_thread(void *arg)
 {
     (void)arg;
     for (;;) {
-        hid_stream_pump();
-        DelayThread(1000);
+        for (pad = 0; pad < MAX_PADS; pad++) {
+            ds34usb_device *device = &ds34pad[pad];
+            unsigned int token;
+            int ret, oldstate, bytes;
+            if (!device->enabled || device->devId < 0 ||
+                device->interruptEndp < 0 ||
+                !(device->status & DS34USB_STATE_RUNNING) ||
+                (device->type == TWINHID && pad != twin_root))
+                continue;
+
+            if (hid_stream_state[pad] == 2) {
+                bytes = hid_stream_bytes[pad];
+                if (hid_stream_result[pad] == USB_RC_OK &&
+                    bytes > 0 && bytes <= MAX_BUFFER_SIZE) {
+                    CpuSuspendIntr(&oldstate);
+                    readReport(hid_stream_buffers[pad], bytes, pad);
+                    CpuResumeIntr(oldstate);
+                }
+                hid_stream_state[pad] = 0;
+            }
+            if (hid_stream_state[pad] != 0)
+                continue;
+            token = (hid_stream_generation[pad] << 2) | (unsigned int)pad;
+            hid_stream_state[pad] = 1;
+            ret = UsbInterruptTransfer(device->interruptEndp,
+                                       hid_stream_buffers[pad],
+                                       (device->type == MAIZOHID ||
+                                        device->type == TWINHID) ?
+                                           device->hid_packet_size :
+                                           MAX_BUFFER_SIZE,
+                                       hid_stream_callback, (void *)token);
+            if (ret != USB_RC_OK)
+                hid_stream_state[pad] = 0;
+        }
+        DelayThread(2000);
     }
 }
 
@@ -1035,13 +1030,17 @@ void ds34usb_get_data(char *dst, int size, int port)
     int intr, reader;
     if (port < 0 || port >= MAX_PADS || size != 18)
         return;
-    reader = (ds34pad[port].type == TWINHID && twin_root >= 0) ? twin_root : port;
-    /* The legacy per-port command actually advances the endpoint, even
-     * with no streaming thread or successful compact RPC. No USB wait. */
-    hid_stream_pump_port(reader);
-    CpuSuspendIntr(&intr);
-    if (ds34pad[port].devId >= 0 && ds34pad[port].enabled &&
-        (ds34pad[port].status & DS34USB_STATE_RUNNING) && hid_report_ready[port])
+
+    int reader = (ds34pad[port].type == TWINHID && twin_root >= 0) ?
+                     twin_root :
+                     port;
+
+    /* A menu frame must never wait for a USB low-speed report. */
+    if (hid_stream_thread_id > 0) {
+        int oldstate;
+        if (!(ds34pad[port].status & DS34USB_STATE_RUNNING))
+            return;
+        CpuSuspendIntr(&oldstate);
         hid_copy_snapshot(dst, size, port);
     CpuResumeIntr(intr);
 }
@@ -1240,26 +1239,36 @@ void *rpc_sf(int cmd, void *data, int size)
             break;
         case DS34USB_MENU_STATE: {
             u8 *snapshot = (u8 *)data;
-            int port, oldstate;
+            int port;
+            /* One stateless 16-byte reply. No UsbInterruptTransfer waits in
+             * the GUI RPC path, no stale stack report and no phantom P3/P4.
+             * Only mark a slot valid after a real running device has
+             * published a complete DS2 state. */
+            mips_memset(snapshot, 0, MAIZO_MENU_SNAPSHOT_SIZE);
+            snapshot[8] = MAIZO_MENU_MAGIC0;
+            snapshot[9] = MAIZO_MENU_MAGIC1;
+            snapshot[10] = MAIZO_MENU_VERSION;
             for (port = 0; port < MAX_PADS; port++) {
-                u8 report[18];
                 unsigned int pos = port * 4;
-                snapshot[pos] = snapshot[pos + 1] = 0xFF;
-                snapshot[pos + 2] = snapshot[pos + 3] = 0x7F;
-                if (!(ds34pad[port].status & DS34USB_STATE_RUNNING))
+                int oldstate;
+                snapshot[pos] = snapshot[pos + 1] = 0xff;
+                snapshot[pos + 2] = snapshot[pos + 3] = 0x7f;
+                if (!ds34pad[port].enabled ||
+                    ds34pad[port].devId < 0 || !hid_report_ready[port] ||
+                    !(ds34pad[port].status & DS34USB_STATE_RUNNING))
                     continue;
-                if (ds34pad[port].type == MAIZOHID ||
-                    ds34pad[port].type == TWINHID) {
-                    CpuSuspendIntr(&oldstate);
+                CpuSuspendIntr(&oldstate);
+                /* Deliver one observed short USB press once per EE poll. */
+                {
+                    u8 report[18];
                     hid_copy_snapshot(report, sizeof(report), port);
-                    CpuResumeIntr(oldstate);
-                } else {
-                    ds34usb_get_data((char *)report, sizeof(report), port);
+                    snapshot[pos] = report[0];
+                    snapshot[pos + 1] = report[1];
+                    snapshot[pos + 2] = report[4];
+                    snapshot[pos + 3] = report[5];
                 }
-                snapshot[pos] = report[0];
-                snapshot[pos + 1] = report[1];
-                snapshot[pos + 2] = report[4];
-                snapshot[pos + 3] = report[5];
+                CpuResumeIntr(oldstate);
+                snapshot[11] |= 1u << port;
             }
             break;
         }
