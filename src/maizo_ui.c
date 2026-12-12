@@ -273,10 +273,4 @@ void maizoDrawHeader(int tab)
     fntRenderString(gTheme->fonts[0], w - 28, 25, ALIGN_RIGHT, 186, 24,
                     page[tab], MAIZO_TEXT);
     maizoDrawBrand();
-    {
-        int width, height;
-        rmGetScreenExtents(&width, &height);
-        fntRenderString(gTheme->fonts[0], width - 28, 20, ALIGN_RIGHT, 165, 26,
-                        names[tab], MAIZO_MUTED);
-    }
 }
