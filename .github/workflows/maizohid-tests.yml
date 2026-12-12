@@ -25,6 +25,23 @@ jobs:
           cc -std=c99 -Wall -Wextra -Werror -Iinclude -Imodules/pademu \
             tests/maizotwin_test.c -o /tmp/maizotwin_test
           /tmp/maizotwin_test
+      - name: Test MAIZO Store streaming SHA-256
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iinclude \
+            tests/maizo_store_sha256_test.c -o /tmp/maizo_store_sha_test
+          /tmp/maizo_store_sha_test
+      - name: Test MAIZO IGR navigation (host)
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
+            tests/maizo_igr_state_test.c -o /tmp/maizo_igr_state_test
+          /tmp/maizo_igr_state_test
+      - name: Verify real GS deflicker and sharp/smooth gates
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -Iee_core/include \
+            tests/maizo_igr_filter_test.c -o /tmp/maizo_igr_filter_test
+          /tmp/maizo_igr_filter_test
+      - name: Verify verified-TLS MAIZO Store contracts
+        run: python3 tests/maizo_store_contract_test.py
       - name: Check Supreme integration contract
         run: python3 tests/supreme_contract_test.py
       - name: Test dashboard library and hotplug selection
