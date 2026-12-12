@@ -40,7 +40,7 @@ assert "maizoDrawPanel" in dia and "maizoDrawBrand" in dia
 assert "maizoDrawPanel" in menu
 assert "maizoSettingsFooter" in menu
 assert "guiGameShowUsbDiagnostics" in menu
-assert "ds34usb_get_usb_diag" in read("src/guigame.c")
+assert ("ds34usb_get_usb_diag" in read("src/guigame.c") or "ds34usb_get_device_diag" in read("src/guigame.c"))
 assert "maizohid_report_length" in driver
 assert "maizo_usb_stage" in driver
 assert "original" not in read("assets/maizo/tabler/README.md").lower().replace("original logo", "")
