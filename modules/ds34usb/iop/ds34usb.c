@@ -13,8 +13,6 @@
 #include "../../pademu/maizohid.h"
 #include "../../pademu/maizohid_usb.h"
 #include "../../pademu/maizohid_latch.h"
-#include "../../pademu/maizox360_usb.h"
-#include "../../../include/maizo_menu_input.h"
 
 IRX_ID("ds34usb", 1, 1);
 
@@ -104,20 +102,22 @@ enum {
 };
 static u8 twin_stage, twin_class, twin_endpoints, twin_report_counts[2];
 
-/* Observe every enumerated device presented to this probe without claiming
- * unsupported USB classes or interfering with other PS2 USB drivers.
- * A device rejected by PadEmu may not deliver its disconnect callback here:
- * the record is then only the latest observation, not live presence. */
-#define MAIZO_USB_DIAG_MAX 8
-typedef struct
-{
-    int devId;
-    u16 vid, pid;
-    u8 state, dev_class, iface_class, iface_subclass, iface_protocol;
-    u8 endpoints, interfaces;
-} maizo_usb_diag_item;
-static maizo_usb_diag_item usb_diag[MAIZO_USB_DIAG_MAX];
-static u8 usb_diag_count;
+/* USB HID diagnostic state belongs to the IOP driver; VID/PID alone never
+ * implies that a report descriptor parsed or that PadEmu is operational. */
+enum {
+    MAIZO_USB_NOT_SEEN = 0,
+    MAIZO_USB_PROBED,
+    MAIZO_USB_CONNECT,
+    MAIZO_USB_REJECT_INTERFACE,
+    MAIZO_USB_ENDPOINT_FAIL,
+    MAIZO_USB_CONFIG_FAIL,
+    MAIZO_USB_DESCRIPTOR_REQUEST_FAIL,
+    MAIZO_USB_DESCRIPTOR_PARSE_FAIL,
+    MAIZO_USB_READY,
+    MAIZO_USB_DISCONNECTED,
+    MAIZO_USB_NO_SLOT
+};
+static u8 maizo_usb_stage, maizo_usb_class, maizo_usb_endpoints;
 
 /* Menu USB HID is sampled asynchronously too. The previous RPC handler
  * waited for every interrupt-IN completion and could stall the whole
@@ -125,7 +125,6 @@ static u8 usb_diag_count;
 static volatile u8 hid_stream_state[MAX_PADS];
 static volatile int hid_stream_result[MAX_PADS], hid_stream_bytes[MAX_PADS];
 static volatile unsigned int hid_stream_generation[MAX_PADS];
-static volatile u8 hid_report_ready[MAX_PADS];
 static u16 hid_pending[MAX_PADS];
 static u8 hid_stream_buffers[MAX_PADS][MAX_BUFFER_SIZE] __attribute__((aligned(4)));
 static int hid_stream_thread_id = -1;
@@ -417,10 +416,6 @@ static void usb_release(int pad)
     hid_stream_generation[pad]++;
     hid_stream_state[pad] = 0;
     hid_pending[pad] = 0;
-    ds34pad[pad].ds2.nButtonState = 0xffff;
-    mips_memset(&ds34pad[pad].data[2], 0x7f, 4);
-    mips_memset(&ds34pad[pad].data[6], 0, 12);
-    hid_report_ready[pad] = 0;
     CpuResumeIntr(state);
     if (pad == twin_root) {
         int secondary = twin_slots[1];
@@ -613,7 +608,6 @@ static void readReport(u8 *data, int bytes, int pad)
         if (player >= 0) {
             u16 oldButtons = ds34pad[player].ds2.nButtonState;
             if (maizotwin_decode(data, bytes, &ds34pad[player].ds2)) {
-                hid_report_ready[player] = 1;
                 hid_pending[player] |=
                     maizohid_press_edges(oldButtons, ds34pad[player].ds2.nButtonState);
                 twin_report_counts[data[0] - 1]++;
@@ -624,7 +618,6 @@ static void readReport(u8 *data, int bytes, int pad)
     if (ds34pad[pad].type == MAIZOHID) {
         u16 oldButtons = ds34pad[pad].ds2.nButtonState;
         if (maizohid_decode(&ds34pad[pad].hid_layout, data, bytes, &ds34pad[pad].ds2)) {
-            hid_report_ready[pad] = 1;
             hid_pending[pad] |=
                 maizohid_press_edges(oldButtons, ds34pad[pad].ds2.nButtonState);
             if (maizo_usb_reports < 255)
@@ -849,70 +842,9 @@ static void hid_stream_callback(int result, int bytes, void *arg)
     hid_stream_state[port] = 2;
 }
 
-/* Both the worker and the GUI RPC can advance the same nonblocking
- * transfer queue. This also works if worker allocation/scheduling fails. */
-static void hid_stream_pump_port(int requested)
-{
-    int pad, intr;
-    CpuSuspendIntr(&intr);
-    if (hid_pump_busy) {
-        CpuResumeIntr(intr);
-        return;
-    }
-    hid_pump_busy = 1;
-    CpuResumeIntr(intr);
-    for (pad = 0; pad < MAX_PADS; pad++) {
-        ds34usb_device *device = &ds34pad[pad];
-        unsigned int token;
-        int ret, oldstate, bytes;
-        /* Restore request-driven Sony input and the early HID worker.
-         * One owner per endpoint; a request can also drive a HID slot. */
-        if (requested >= 0 ? pad != requested :
-                             ((device->type == DS3 || device->type == DS4) && !hid_report_ready[pad]))
-            continue;
-        if (!device->enabled || device->devId < 0 ||
-            device->interruptEndp < 0 ||
-            !(device->status & DS34USB_STATE_RUNNING) ||
-            (device->type == TWINHID && pad != twin_root))
-            continue;
-
-        if (hid_stream_state[pad] == 2) {
-            bytes = hid_stream_bytes[pad];
-            if (hid_stream_result[pad] == USB_RC_OK &&
-                bytes > 0 && bytes <= MAX_BUFFER_SIZE) {
-                CpuSuspendIntr(&oldstate);
-                readReport(hid_stream_buffers[pad], bytes, pad);
-                CpuResumeIntr(oldstate);
-            }
-            hid_stream_state[pad] = 0;
-        }
-        if (hid_stream_state[pad] != 0)
-            continue;
-        token = (hid_stream_generation[pad] << 2) | (unsigned int)pad;
-        hid_stream_state[pad] = 1;
-        ret = UsbInterruptTransfer(device->interruptEndp,
-                                   hid_stream_buffers[pad],
-                                   (device->type == MAIZOHID ||
-                                    device->type == TWINHID ||
-                                    device->type == MAIZOX360 || device->type == MAIZO_KEYBOARD) ?
-                                       device->hid_packet_size :
-                                       MAX_BUFFER_SIZE,
-                                   hid_stream_callback, (void *)token);
-        if (ret != USB_RC_OK)
-            hid_stream_state[pad] = 0;
-    }
-    CpuSuspendIntr(&intr);
-    hid_pump_busy = 0;
-    CpuResumeIntr(intr);
-}
-
-static void hid_stream_pump(void)
-{
-    hid_stream_pump_port(-1);
-}
-
 static void hid_stream_thread(void *arg)
 {
+    int pad;
     (void)arg;
     for (;;) {
         for (pad = 0; pad < MAX_PADS; pad++) {
@@ -922,6 +854,7 @@ static void hid_stream_thread(void *arg)
             if (!device->enabled || device->devId < 0 ||
                 device->interruptEndp < 0 ||
                 !(device->status & DS34USB_STATE_RUNNING) ||
+                (device->type != MAIZOHID && device->type != TWINHID) ||
                 (device->type == TWINHID && pad != twin_root))
                 continue;
 
@@ -941,16 +874,12 @@ static void hid_stream_thread(void *arg)
             hid_stream_state[pad] = 1;
             ret = UsbInterruptTransfer(device->interruptEndp,
                                        hid_stream_buffers[pad],
-                                       (device->type == MAIZOHID ||
-                                        device->type == TWINHID ||
-                                        device->type == MAIZOX360) ?
-                                           device->hid_packet_size :
-                                           MAX_BUFFER_SIZE,
+                                       device->hid_packet_size,
                                        hid_stream_callback, (void *)token);
             if (ret != USB_RC_OK)
                 hid_stream_state[pad] = 0;
         }
-        DelayThread(1000);
+        DelayThread(2000);
     }
 }
 
@@ -1045,7 +974,9 @@ void ds34usb_get_data(char *dst, int size, int port)
                      port;
 
     /* A menu frame must never wait for a USB low-speed report. */
-    if (hid_stream_thread_id > 0) {
+    if (hid_stream_thread_id > 0 &&
+        (ds34pad[port].type == MAIZOHID ||
+         ds34pad[port].type == TWINHID)) {
         int oldstate;
         if (!(ds34pad[port].status & DS34USB_STATE_RUNNING))
             return;
@@ -1418,7 +1349,7 @@ int _start(int argc, char *argv[])
         iop_thread_t stream_th;
         stream_th.attr = TH_C;
         stream_th.thread = hid_stream_thread;
-        stream_th.priority = 39;
+        stream_th.priority = 42;
         stream_th.stacksize = 0x1000;
         stream_th.option = 0;
         hid_stream_thread_id = CreateThread(&stream_th);

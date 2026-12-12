@@ -132,7 +132,6 @@ extern theme_t *gTheme;
 
 void thmRenderSupremeMain(struct menu_list *menu, struct submenu_list *item,
                           config_set_t *config);
-GSTEXTURE *thmSupremeDetailArt(item_list_t *support, int id, int slot);
 void thmInit(void);
 void thmReinit(const char *path);
 void thmReloadScreenExtents(void);

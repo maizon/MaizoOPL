@@ -9,8 +9,6 @@
 #include "pademu.h"
 #include "padmacro.h"
 #include "maizo_sio2_guard.h"
-#include "../../ee_core/include/maizo_igr_input.h"
-#include "../../ee_core/include/maizo_ee_layout.h"
 
 #ifdef BT
 
@@ -318,22 +316,63 @@ static int pademu_slot(unsigned int physical)
 
 void pademu_hookSio2man(sio2_transfer_data_t *td, Sio2McProc sio2proc)
 {
-    unsigned int physical, other, firstLen, secondLen = 0;
-    unsigned int firstIn, firstOut, secondIn, secondOut, emulated;
-    int first, second = -1, offset = -1;
-    u8 savedFirst = 0, savedSecond = 0;
+    register u32 ctrl, port1, port2;
+    int second;
 
-    if (!td || !td->in || !td->out || td->in_size < 3 ||
-        td->out_size < 3)
-        goto native;
-    physical = td->regdata[0] & 3;
-    other = td->regdata[1] & 3;
-    if (physical > 1 || (td->regdata[0] & 0xf0) != 0x40)
-        goto native;
-    if (td->port_ctrl2[physical] == 0x00030064 &&
-        td->in[0] == 0x21 && mtap_enabled && physical == mtap_port) {
-        pademu_mtap(td);
+    if (!td || !td->in || !td->out || td->in_size < 3 || td->out_size < 3) {
+        sio2proc(td);
         return;
+    }
+    ctrl = td->regdata[0];
+    port1 = td->regdata[0] & 0x03;
+    port2 = td->regdata[1] & 0x03;
+
+    if ((ctrl & 0xF0) == 0x40) {
+        if (td->port_ctrl2[port1] == 0x00030064 && td->in[0] == 0x21 && mtap_enabled) {
+            sio2proc = pademu_mtap;
+        } else if (td->in[0] == 0x01) {
+            if (port2 == 1) { // 2 sio cmds
+                second = maizoSio2SecondCommand(td->in, td->in_size,
+                                                td->out_size);
+                if (second < 0) {
+                    /* An uncommon/short SIO2 packet is left to the original
+                     * handler. Never return silently with no pad response. */
+                    sio2proc(td);
+                    return;
+                }
+                if (mtap_inited) {
+                    if (pad[0].enabled) {
+                        td->in[0] = 0x00;
+                        sio2proc(td);
+                        sio2proc = pademu;
+                    }
+                } else {
+                    if (pad[0].enabled && pad[1].enabled) { // emulating 2 pads
+                        sio2proc = pademu;
+                    } else if (pad[0].enabled || pad[1].enabled) { // only one
+                        if (pad[0].enabled) {
+                            ctrl = 0;
+                        } else if (pad[1].enabled) {
+                            ctrl = second;
+                        }
+                        td->in[ctrl] = 0x00;
+                        sio2proc(td);
+                        td->in[ctrl] = 0x01;
+                        sio2proc = pademu;
+                    }
+                }
+            } else {
+                if (mtap_inited) {
+                    if (mtap_port == port1) {
+                        sio2proc = pademu;
+                    }
+                } else {
+                    if (pad[port1].enabled) { // emulating this port
+                        sio2proc = pademu;
+                    }
+                }
+            }
+        }
     }
     if (td->in[0] != 1)
         goto native;
@@ -511,12 +550,7 @@ void pademu_cmd(int port, u8 *in, u8 *out, u8 out_size)
 {
     u8 i;
 
-    if (port < 0 || port >= MAX_PORTS || !pad[port].enabled ||
-        !in || !out || out_size < 3)
-        return;
-    /* Configuration commands reference bytes 3..8. Reject short packets
-     * instead of writing into the adjacent physical player's response. */
-    if (out_size < maizoSio2MinCommand(in[1]))
+    if (port < 0 || port >= MAX_PORTS || !in || !out || out_size < 3)
         return;
     mips_memset(out, 0x00, out_size);
 

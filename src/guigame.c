@@ -673,7 +673,10 @@ static int dg_discon = 0;
 static int ver_set = 0, feat_set = 0;
 
 static int forceGlobalPadEmu;
-static int maizoBtPairDirty;
+static int maizoPadEmuEditPort;
+static char maizoBtLabels[8][72];
+static const char *maizoBtChoices[9];
+static int maizoBtCount, maizoBtState;
 
 static void maizoBtRecordBond(void)
 {
@@ -992,7 +995,6 @@ static int guiGamePadEmuUpdater(int modified)
         config_set_t *configSet = gameMenuLoadConfig(diaPadEmuConfig);
         configRemoveKey(configSet, CONFIG_ITEM_PADEMUSOURCE);
         guiGameLoadPadEmuConfig(configSet, configGetByType(CONFIG_GAME));
-        maizoPadEmuEditPort = 0;
     } else if (!forceGlobalPadEmu && previousSource != gPadEmuSource &&
                gPadEmuSource == SETTINGS_PERGAME) {
         config_set_t *configSet = gameMenuLoadConfig(diaPadEmuConfig);
@@ -1002,6 +1004,7 @@ static int guiGamePadEmuUpdater(int modified)
             configSetInt(configSet, CONFIG_ITEM_ENABLEPADEMU, EnablePadEmu);
         }
         guiGameLoadPadEmuConfig(configSet, configGetByType(CONFIG_GAME));
+        maizoPadEmuEditPort = 0;
     }
 
     diaGetInt(diaPadEmuConfig, PADCFG_PADEMU_ENABLE, &EnablePadEmu);
@@ -1036,38 +1039,37 @@ static int guiGamePadEmuUpdater(int modified)
     diaSetVisible(diaPadEmuConfig, PADCFG_PADEMU_WORKAROUND, (PadEmuMode == 1) & EnablePadEmu);
     diaSetVisible(diaPadEmuConfig, PADCFG_PADEMU_WORKAROUND_STR, (PadEmuMode == 1) & EnablePadEmu);
 
+    /* Editing the port selector must commit the OLD slot before displaying
+     * the NEW slot. The old OR/bitwise-NOT expression overwrote neighbouring
+     * port bits and inadvertently cleared the multitap/2P flags. */
     if (PadEmuMtapPort != 2)
         PadEmuMtapPort = 1;
-    diaSetEnum(diaPadEmuConfig, PADCFG_PADPORT,
-               PadEmuPorts_enums[PadEmuMtap ? PadEmuMtapPort : 0]);
-    diaSetVisible(diaPadEmuConfig, PADCFG_PADEMU_PORT, PadEmuMtap);
-    diaSetVisible(diaPadEmuConfig, PADCFG_PADEMU_PORT_LABEL, PadEmuMtap);
-    diaSetEnabled(diaPadEmuConfig, PADCFG_PADEMU_PORT, EnablePadEmu);
-    if (PadEmuMtap != maizoPadEmuMtap) {
-        PadPort = PadEmuMtap ? 0 : maizoPademuPortChoice(PadEmuSettings);
-        maizoPadEmuEditPort = -1;
-        maizoPadEmuMtap = PadEmuMtap;
-        diaSetInt(diaPadEmuConfig, PADCFG_PADPORT, PadPort);
+    if (PadPort < 0 || PadPort > (PadEmuMtap ? 3 : 1)) {
+        PadPort = 0;
+        diaSetInt(diaPadEmuConfig, PADCFG_PADPORT, 0);
     }
 
-    {
+    if (modified) {
         diaSetEnum(diaPadEmuConfig, PADCFG_PADPORT,
                    PadEmuPorts_enums[PadEmuMtap ? PadEmuMtapPort : 0]);
         diaSetEnabled(diaPadEmuConfig, PADCFG_PADEMU_PORT, EnablePadEmu);
         if (PadPort != maizoPadEmuEditPort) {
-            /* Changing the selector is not an edit of the old checkbox.
-             * The previous frame already stored that slot's value. */
+            PadEmuSettings = (int)maizoPademuSetSlot(
+                (unsigned int)PadEmuSettings, maizoPadEmuEditPort,
+                PadEmuPort, PadEmuVib);
             maizoPadEmuEditPort = PadPort;
             PadEmuPort = ((unsigned int)PadEmuSettings >> (8 + PadPort)) & 1;
             PadEmuVib = ((unsigned int)PadEmuSettings >> (16 + PadPort)) & 1;
             diaSetInt(diaPadEmuConfig, PADCFG_PADEMU_PORT, PadEmuPort);
             diaSetInt(diaPadEmuConfig, PADCFG_PADEMU_VIB, PadEmuVib);
         }
-        PadEmuSettings = (int)maizoPademuSetSlot(PadEmuSettings, PadPort, PadEmuPort, PadEmuVib);
-        diaSetEnabled(diaPadEmuConfig, PADCFG_PADEMU_VIB, PadEmuPort && EnablePadEmu);
     }
-    PadEmuSettings = (int)maizoPademuSetOptions(PadEmuSettings, PadEmuMode, PadEmuMtap,
-                                                PadEmuMtapPort, PadEmuWorkaround);
+    PadEmuSettings = (int)maizoPademuSetSlot(
+        (unsigned int)PadEmuSettings, maizoPadEmuEditPort, PadEmuPort, PadEmuVib);
+    PadEmuSettings = (int)maizoPademuSetOptions(
+        (unsigned int)PadEmuSettings, PadEmuMode, PadEmuMtap,
+        PadEmuMtapPort, PadEmuWorkaround);
+    diaSetEnabled(diaPadEmuConfig, PADCFG_PADEMU_VIB, PadEmuPort && EnablePadEmu);
 
     if (PadEmuMode == 1) {
         if (ds34bt_get_status(0) & DS34BT_STATE_USB_CONFIGURED) {
@@ -1170,7 +1172,7 @@ void guiGameShowPadEmuConfig(int forceGlobal)
     int PadEmuMtap, PadEmuMtapPort, i;
 
     forceGlobalPadEmu = forceGlobal;
-    maizoPadEmuEditPort = -1;
+    maizoPadEmuEditPort = 0;
     diaSetEnabled(diaPadEmuConfig, PADCFG_PADEMU_SOURCE, !forceGlobalPadEmu);
 
     if (forceGlobalPadEmu)
