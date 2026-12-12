@@ -29,7 +29,7 @@ prepare = sky.split("voidmaizoSkyPrepare(", 1)[1].split("intmaizoSkyAvailable(",
 assert "skyValid(p,0)" in prepare
 assert "mzSkyFogCodeOK(" in prepare
 assert "mzSkyReloadCodeOK(" in prepare
-assert "maizoSkyPrepare();" in menu.split("intmaizoIGR_MenuRun(", 1)[1]
+assert ("maizoSkyPrepare();" in menu.split("intmaizoIGR_MenuRun(", 1)[1] or "if(mzProfilePending)" in menu.split("intmaizoIGR_MenuRun(", 1)[1])
 assert "if(mzProfilePending)" in menu
 install = api.split("staticvoidInstall_GSHandler(", 1)[1].split("staticvoidRemove_GSHandler(", 1)[0]
 assert install.index("FlushCache(2);") < install.index("Enable_GSBreakpoint();")

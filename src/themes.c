@@ -726,7 +726,7 @@ static void drawMaizoCarousel(struct menu_list *menu, struct submenu_list *item,
         if (selected) {
             rmDrawRect(x + cw / 8, y + ch + 7, cw * 3 / 4, 3, MAIZO_ACCENT);
             fntRenderString(elem->font, cx, y + ch + 13, ALIGN_CENTER,
-                            cw + 85, 24, "SELECIONADO", MAIZO_BRIGHT);
+                            cw + 85, 24, "ATIVO", MAIZO_BRIGHT);
         }
     }
 
