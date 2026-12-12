@@ -104,42 +104,74 @@ enum {
 };
 static u8 twin_stage, twin_class, twin_endpoints, twin_report_counts[2];
 
-/* USB HID diagnostic state belongs to the IOP driver; VID/PID alone never
- * implies that a report descriptor parsed or that PadEmu is operational. */
-enum {
-    MAIZO_USB_NOT_SEEN = 0,
-    MAIZO_USB_PROBED,
-    MAIZO_USB_CONNECT,
-    MAIZO_USB_REJECT_INTERFACE,
-    MAIZO_USB_ENDPOINT_FAIL,
-    MAIZO_USB_CONFIG_FAIL,
-    MAIZO_USB_DESCRIPTOR_REQUEST_FAIL,
-    MAIZO_USB_DESCRIPTOR_PARSE_FAIL,
-    MAIZO_USB_READY,
-    MAIZO_USB_DISCONNECTED,
-    MAIZO_USB_NO_SLOT
-};
-static u8 maizo_usb_stage, maizo_usb_class, maizo_usb_endpoints;
+/* Observe every enumerated device presented to this probe without claiming
+ * unsupported USB classes or interfering with other PS2 USB drivers.
+ * A device rejected by PadEmu may not deliver its disconnect callback here:
+ * the record is then only the latest observation, not live presence. */
+#define MAIZO_USB_DIAG_MAX 8
+typedef struct
+{
+    int devId;
+    u16 vid, pid;
+    u8 state, dev_class, iface_class, iface_subclass, iface_protocol;
+    u8 endpoints, interfaces;
+} maizo_usb_diag_item;
+static maizo_usb_diag_item usb_diag[MAIZO_USB_DIAG_MAX];
+static u8 usb_diag_count;
 
-/* Menu USB HID is sampled asynchronously too. The previous RPC handler
- * waited for every interrupt-IN completion and could stall the whole
- * dashboard by hundreds of milliseconds under fast navigation. */
-static volatile u8 hid_stream_state[MAX_PADS];
-static volatile int hid_stream_result[MAX_PADS], hid_stream_bytes[MAX_PADS];
-static volatile unsigned int hid_stream_generation[MAX_PADS];
-static volatile u8 hid_report_ready[MAX_PADS];
-static u8 captureKeys[MAX_PADS][8];
-static u16 captureButtons[MAX_PADS];
-static u16 hid_pending[MAX_PADS];
-static unsigned char maizoProfiles[MAIZO_PROFILE_SIZE];
+static void usb_diag_set_state(int devId, u8 state)
+{
+    int i;
+    for (i = 0; i < usb_diag_count; i++)
+        if (usb_diag[i].devId == devId) {
+            usb_diag[i].state = state;
+            break;
+        }
+}
 
-static u8 hid_stream_buffers[MAX_PADS][MAX_BUFFER_SIZE] __attribute__((aligned(4)));
-static int hid_stream_thread_id = -1;
-static volatile int hid_pump_busy;
-static void hid_stream_thread(void *arg);
-static void hid_stream_callback(int result, int bytes, void *arg);
-static u8 maizo_usb_reports, maizo_usb_error;
-static u16 maizo_usb_vid, maizo_usb_pid, maizo_usb_packet, maizo_usb_report_bits;
+static void usb_diag_observe(int devId, UsbDeviceDescriptor *device)
+{
+    int i;
+    UsbConfigDescriptor *config;
+    UsbInterfaceDescriptor *interface;
+    maizo_usb_diag_item *item;
+
+    for (i = 0; i < usb_diag_count; i++)
+        if (usb_diag[i].devId == devId)
+            break;
+    if (i == usb_diag_count) {
+        if (usb_diag_count >= MAIZO_USB_DIAG_MAX)
+            return;
+        usb_diag_count++;
+    }
+
+    item = &usb_diag[i];
+    mips_memset(item, 0, sizeof(*item));
+    item->devId = devId;
+    item->vid = device->idVendor;
+    item->pid = device->idProduct;
+    item->dev_class = device->bDeviceClass;
+    /* 1=seen, 2=accepted by PadEmu, 3=configuring, 4=ready,
+     * 5=driver error, 6=disconnected. */
+    item->state = 1;
+    if ((device->idVendor == MAIZOHID_VID && device->idProduct == MAIZOHID_PID) ||
+        (device->idVendor == MAIZOTWIN_VID && device->idProduct == MAIZOTWIN_PID) ||
+        (device->idVendor == DS34_VID &&
+         (device->idProduct == DS3_PID || device->idProduct == DS4_PID ||
+          device->idProduct == DS4_PID_SLIM)))
+        item->state = 2;
+
+    config = (UsbConfigDescriptor *)UsbGetDeviceStaticDescriptor(devId, device, USB_DT_CONFIG);
+    if (!config || config->bLength < sizeof(UsbConfigDescriptor) ||
+        config->wTotalLength < sizeof(UsbConfigDescriptor) + sizeof(UsbInterfaceDescriptor))
+        return;
+    item->interfaces = config->bNumInterfaces;
+    interface = (UsbInterfaceDescriptor *)((char *)config + config->bLength);
+    item->iface_class = interface->bInterfaceClass;
+    item->iface_subclass = interface->bInterfaceSubClass;
+    item->iface_protocol = interface->bInterfaceProtocol;
+    item->endpoints = interface->bNumEndpoints;
+}
 
 
 
@@ -155,14 +187,9 @@ int usb_probe(int devId)
         return 0;
     }
 
-    for (int i = 0; i < MAX_PADS; i++)
-        if (ds34pad[i].devId == devId && (ds34pad[i].status & DS34USB_STATE_RUNNING))
-            return 1;
+    usb_diag_observe(devId, device);
 
-    if (maizox360_find_input(devId, device)) {
-        maizo_usb_stage = MAIZO_USB_PROBED;
-        maizo_usb_vid = device->idVendor;
-        maizo_usb_pid = device->idProduct;
+    if (device->idVendor == MAIZOHID_VID && device->idProduct == MAIZOHID_PID)
         return 1;
     }
 
@@ -202,6 +229,7 @@ int usb_connect(int devId)
     int generic_hid, keyboard;
 
     DPRINTF("DS34USB: connect: devId=%i\n", devId);
+    usb_diag_set_state(devId, 3);
 
     for (pad = 0; pad < MAX_PADS; pad++) {
         if (ds34pad[pad].devId == devId)
@@ -408,6 +436,7 @@ int usb_disconnect(int devId)
         if (ds34pad[pad].type == TWINHID)
             twin_stage = TWIN_STAGE_DISCONNECTED;
         usb_release(pad);
+        usb_diag_set_state(devId, 6);
     }
 
     return 0;
@@ -415,18 +444,7 @@ int usb_disconnect(int devId)
 
 static void usb_release(int pad)
 {
-    int state;
-    CpuSuspendIntr(&state);
-    hid_stream_generation[pad]++;
-    hid_stream_state[pad] = 0;
-    hid_pending[pad] = 0;
-    ds34pad[pad].ds2.nButtonState = 0xffff;
-    mips_memset(&ds34pad[pad].data[2], 0x7f, 4);
-    mips_memset(&ds34pad[pad].data[6], 0, 12);
-    hid_report_ready[pad] = 0;
-    captureButtons[pad] = 0;
-    mips_memset(captureKeys[pad], 0, 8);
-    CpuResumeIntr(state);
+    usb_diag_set_state(ds34pad[pad].devId, 5);
     if (pad == twin_root) {
         int secondary = twin_slots[1];
         twin_root = -1;
@@ -480,6 +498,7 @@ static void usb_config_set(int result, int count, void *arg)
         return;
     }
     ds34pad[pad].status |= DS34USB_STATE_CONFIGURED;
+    usb_diag_set_state(ds34pad[pad].devId, 4);
 
     if (ds34pad[pad].type == MAIZO_KEYBOARD) {
         ret = UsbControlTransfer(ds34pad[pad].controlEndp, USB_DIR_OUT | USB_TYPE_CLASS | USB_RECIP_INTERFACE,
@@ -1178,11 +1197,7 @@ static int rpc_buf[64] __attribute((aligned(16)));
 #define DS34USB_RESET      8
 
 #define DS34USB_TWIN_DIAG   9
-#define DS34USB_USB_DIAG    10
-#define DS34USB_MENU_STATE  11
-#define DS34USB_PROFILES    12
-#define DS34USB_CAPTURE     13
-#define DS34USB_MENU_PORT   14
+#define DS34USB_DEVICE_DIAG 10
 #define DS34USB_BIND_RPC_ID 0x18E3878E
 
 void rpc_thread(void *data)
@@ -1340,25 +1355,31 @@ void *rpc_sf(int cmd, void *data, int size)
         case DS34USB_RESET:
             ds34usb_reset();
             break;
-        case DS34USB_USB_DIAG:
+        case DS34USB_DEVICE_DIAG: {
+            u8 index = ((u8 *)data)[0];
+            u8 *bytes = (u8 *)data;
+            maizo_usb_diag_item *item = NULL;
             mips_memset(data, 0, 16);
-            ((u8 *)data)[0] = maizo_usb_stage;
-            ((u8 *)data)[1] = maizo_usb_vid & 0xFF;
-            ((u8 *)data)[2] = maizo_usb_vid >> 8;
-            ((u8 *)data)[3] = maizo_usb_pid & 0xFF;
-            ((u8 *)data)[4] = maizo_usb_pid >> 8;
-            ((u8 *)data)[5] = maizo_usb_class;
-            ((u8 *)data)[6] = maizo_usb_endpoints;
-            ((u8 *)data)[7] = maizo_usb_packet & 0xFF;
-            ((u8 *)data)[8] = maizo_usb_packet >> 8;
-            ((u8 *)data)[9] = maizo_usb_reports;
-            ((u8 *)data)[10] = maizo_usb_report_bits & 0xFF;
-            ((u8 *)data)[11] = maizo_usb_report_bits >> 8;
-            ((u8 *)data)[12] = maizo_usb_error;
-            ((u8 *)data)[13] = hid_stream_thread_id > 0;
-            ((u8 *)data)[14] = hid_stream_state[0];
-            ((u8 *)data)[15] = hid_stream_state[1];
+            bytes[0] = usb_diag_count;
+            bytes[1] = 0xFF;
+            if (index < usb_diag_count) {
+                item = &usb_diag[index];
+                bytes[1] = index;
+                bytes[2] = item->state;
+                bytes[3] = (u8)item->devId;
+                bytes[4] = (u8)item->vid;
+                bytes[5] = (u8)(item->vid >> 8);
+                bytes[6] = (u8)item->pid;
+                bytes[7] = (u8)(item->pid >> 8);
+                bytes[8] = item->dev_class;
+                bytes[9] = item->iface_class;
+                bytes[10] = item->iface_subclass;
+                bytes[11] = item->iface_protocol;
+                bytes[12] = item->endpoints;
+                bytes[13] = item->interfaces;
+            }
             break;
+        }
         case DS34USB_TWIN_DIAG:
             mips_memset(data, 0, 8);
             ((u8 *)data)[0] = twin_stage;

@@ -11,13 +11,8 @@ int ds34usb_init();
 int ds34usb_deinit();
 int ds34usb_reinit_ports(u8 ports);
 int ds34usb_get_status(int port);
-int ds34usb_get_status_checked(int port, u8 *status);
-int ds34usb_get_menu_state(u8 snapshot[16]);
-int ds34usb_get_menu_port(int port, u8 snapshot[32]);
-int ds34usb_get_capture(u8 snapshot[40]);
-int ds34usb_set_profiles(const u8 profiles[32]);
-int ds34usb_get_twin_diag(u8 info[8]);
-int ds34usb_get_usb_diag(u8 info[16]);
+int ds34usb_get_twin_diag(u8 info[8]); /* old Twin-only RPC kept for compatibility */
+int ds34usb_get_device_diag(u8 index, u8 info[16]);
 int ds34usb_get_bdaddr(int port, u8 *bdaddr);
 int ds34usb_set_bdaddr(int port, u8 *bdaddr);
 int ds34usb_set_rumble(int port, u8 lrum, u8 rrum);

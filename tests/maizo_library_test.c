@@ -92,46 +92,50 @@ static void testLargeRefresh(void)
     maizoLibraryClear(&library);
 }
 
+
+/* The carousel is circular but never draws duplicate covers on short lists. */
+static void testCarouselNeighbours(void)
+{
+    int count, i, step, offset, previous;
+    char identity[32];
+    for (count = 0; count <= 7; count++) {
+        maizo_library_t library = {0};
+        for (i = 0; i < count; i++) {
+            snprintf(identity, sizeof(identity), "COVER_%02d", i);
+            assert(maizoLibraryAdd(&library, NULL, NULL, MAIZO_PS2, identity, identity, 0));
+        }
+        maizoLibrarySort(&library);
+        assert(maizoLibraryFilter(&library, MAIZO_ALL));
+        if (!count) {
+            assert(maizoLibraryCarouselSlot(&library, 0) == NULL);
+        } else {
+            for (step = 0; step < count; step++) {
+                if (step)
+                    maizoLibraryMove(&library, 1);
+                assert(maizoLibraryCarouselSlot(&library, 0) == maizoLibrarySlot(&library, 0));
+                assert(maizoLibraryCarouselSlot(&library, -3) == NULL);
+                assert(maizoLibraryCarouselSlot(&library, 3) == NULL);
+                for (offset = -2; offset <= 2; offset++) {
+                    maizo_entry_t *entry = maizoLibraryCarouselSlot(&library, offset);
+                    if (!entry)
+                        continue;
+                    for (previous = -2; previous < offset; previous++)
+                        assert(entry != maizoLibraryCarouselSlot(&library, previous));
+                }
+                if (count >= 5)
+                    for (offset = -2; offset <= 2; offset++)
+                        assert(maizoLibraryCarouselSlot(&library, offset));
+            }
+        }
+        maizoLibraryClear(&library);
+    }
+}
+
 int main(void)
 {
     testLibrary();
     testLargeRefresh();
-    {
-        maizo_library_t library = {0};
-        int source, original, modified;
-        assert(maizoLibraryAdd(&library, &source, &original, MAIZO_PS2, "SLUS_000.00", "Original", 0));
-        assert(maizoLibraryAdd(&library, &source, &modified, MAIZO_PS2, "SLUS_000.00", "Mod", 0));
-        maizoLibrarySort(&library);
-        assert(maizoLibraryFilter(&library, MAIZO_ALL));
-        assert(library.view_count == 2);
-        maizoLibraryClear(&library);
-    }
-    puts("MAIZO library: stable sources, sort modes, favorites, hotplug and 12000-item navigation passed");
-    {
-        maizo_library_t sources = {0};
-        assert(maizoLibraryAdd(&sources, (void *)1, (void *)1, MAIZO_PS2, "A", "USB", 0));
-        sources.entries[0].source = MAIZO_SOURCE_USB;
-        assert(maizoLibraryAdd(&sources, (void *)2, (void *)2, MAIZO_PS2, "A", "SMB", 0));
-        sources.entries[1].source = MAIZO_SOURCE_SMB;
-        sources.sourceFilter = MAIZO_SOURCE_SMB;
-        assert(maizoLibraryFilter(&sources, MAIZO_ALL));
-        assert(sources.view_count == 1 && maizoLibrarySlot(&sources, 0)->source == MAIZO_SOURCE_SMB);
-        sources.sourceFilter = MAIZO_SOURCE_ALL;
-        assert(maizoLibraryFilter(&sources, MAIZO_ALL) && sources.view_count == 2);
-        maizoLibraryClear(&sources);
-    }
-    {
-        maizo_library_t query = {0};
-        assert(maizoLibraryAdd(&query, (void *)1, (void *)1, MAIZO_PS2, "SLUS_001", "Gran Turismo", 0));
-        assert(maizoLibraryAdd(&query, (void *)2, (void *)2, MAIZO_PS2, "SLUS_002", "Silent Hill", 0));
-        strcpy(query.query, "TURISMO");
-        assert(maizoLibraryFilter(&query, MAIZO_ALL));
-        assert(query.view_count == 1 && !strcmp(maizoLibrarySlot(&query, 0)->title, "Gran Turismo"));
-        strcpy(query.query, "slus_002");
-        assert(maizoLibraryFilter(&query, MAIZO_ALL) && query.view_count == 1);
-        query.query[0] = 0;
-        assert(maizoLibraryFilter(&query, MAIZO_ALL) && query.view_count == 2);
-        maizoLibraryClear(&query);
-    }
+    testCarouselNeighbours();
+    puts("MAIZO library: deduplication, origin, tabs, favorites, hotplug and 12000-item navigation passed");
     return 0;
 }

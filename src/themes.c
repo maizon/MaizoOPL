@@ -545,7 +545,9 @@ static void initStaticImage(const char *themePath, config_set_t *themeConfig, th
 
 static GSTEXTURE *getGameImageTexture(image_cache_t *cache, void *support, struct submenu_item *item)
 {
-    if (gEnableArt && cache && item && item->cache_id && item->cache_uid) {
+    /* A failed cache-index allocation must not crash the whole dashboard. */
+    if (gEnableArt && cache && support && item && item->cache_id && item->cache_uid &&
+        cache->userId >= 0 && cache->userId < gTheme->gameCacheCount) {
         item_list_t *list = (item_list_t *)support;
         char *startup = list->itemGetStartup(list, item->id);
         return cacheGetTexture(cache, list, &item->cache_id[cache->userId], &item->cache_uid[cache->userId], startup);
@@ -584,87 +586,20 @@ static void drawGameImage(struct menu_list *menu, struct submenu_list *item, con
     }
 }
 
-/* Aurora/Freestyle-inspired dashboard: the original OPL game-case asset
- * frames each cover, with a real spine, depth and animated five-card track.
- * Artwork stays in the asynchronous ART cache; no separate texture manager. */
-static void drawMaizoLibraryList(mutable_image_t *art, theme_element_t *elem, int w, int h, int grid, int covers)
+/* Draw only the five visible covers through the existing asynchronous ART
+ * cache. No additional texture ownership or launch metadata is introduced. */
+/* One cache-backed game entry drives the cover, title, source and launch. */
+static void drawMaizoCarousel(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem)
 {
-    int total = menuDashboardCount(), selected = menuDashboardPosition() - 1;
-    int columns = grid ? 4 : 1;
-    int rows = grid ? 2 : (h - 208) / 38;
-    if (rows < 1)
-        rows = 1;
-    int page = rows * columns, start = selected / page * page;
-    int rowHeight = (h - 206) / rows;
-    int cellWidth = (w - 64) / columns;
-    for (int i = 0; i < page && start + i < total; i++) {
-        maizo_entry_t *entry = menuDashboardSlot(start + i - selected);
-        if (!entry)
-            continue;
-        int active = start + i == selected;
-        int x = 32 + i % columns * cellWidth, y = 114 + i / columns * rowHeight;
-        maizoDrawPanel(x + 3, y + 2, cellWidth - 6, rowHeight - 5, active);
-        if (grid) {
-            menu_list_t *owner = entry->owner;
-            submenu_list_t *child = entry->item;
-            item_list_t *support = owner->item->userdata;
-            GSTEXTURE *cover = NULL;
-            if (covers && gEnableArt && art && art->cache && child->item.cache_id && child->item.cache_uid) {
-                char *startup = support->itemGetStartup(support, child->item.id);
-                if (startup && (active || guiInactiveFrames >= 5))
-                    cover = cachePrefetchTexture(art->cache, support, &child->item.cache_id[art->cache->userId], &child->item.cache_uid[art->cache->userId], startup);
-            }
-            int ch = rowHeight - 34, cw = rmWideScale(ch * 8 / 11);
-            if (cover && cover->Mem && cover->Height && cover->Width) {
-                cw = rmWideScale(ch * cover->Width / cover->Height);
-                if (cw > cellWidth - 18) {
-                    ch = ch * (cellWidth - 18) / cw;
-                    cw = cellWidth - 18;
-                }
-                rmDrawPixmap(cover, x + cellWidth / 2, y + 5 + ch / 2, ALIGN_CENTER, cw, ch, SCALING_NONE, gDefaultCol);
-            } else
-                maizoDrawIcon(entry->platform == MAIZO_PS1 ? MAIZO_ICON_PS1 : entry->platform == MAIZO_APP ? MAIZO_ICON_APPS :
-                                                                                                             MAIZO_ICON_PS2,
-                              x + cellWidth / 2 - 18, y + ch / 2 - 12, 36, MAIZO_MUTED);
-            fntRenderString(elem->font, x + cellWidth / 2, y + rowHeight - 29, ALIGN_CENTER, cellWidth - 14, 25, entry->title, active ? MAIZO_TEXT : MAIZO_MUTED);
-        } else {
-            maizoDrawIcon(entry->platform == MAIZO_PS1 ? MAIZO_ICON_PS1 : entry->platform == MAIZO_APP ? MAIZO_ICON_APPS :
-                                                                                                         MAIZO_ICON_PS2,
-                          x + 15, y + 9, 20, active ? MAIZO_BRIGHT : MAIZO_MUTED);
-            fntRenderString(elem->font, x + 47, y + 7, ALIGN_NONE, cellWidth - 160, 27, entry->title, active ? MAIZO_TEXT : MAIZO_MUTED);
-            menu_list_t *owner = entry->owner;
-            fntRenderString(elem->font, x + cellWidth - 14, y + 7, ALIGN_RIGHT, 104, 25, menuItemGetText(owner->item), MAIZO_MUTED);
-        }
-    }
-    maizo_entry_t *entry = menuDashboardSlot(0);
-    if (entry)
-        fntRenderString(elem->font, 32, h - 66, ALIGN_NONE, w - 150, 29, entry->title, MAIZO_TEXT);
-    char count[40];
-    snprintf(count, sizeof(count), "%d / %d", selected + 1, total);
-    fntRenderString(elem->font, w - 30, h - 63, ALIGN_RIGHT, 110, 25, count, MAIZO_MUTED);
-    maizoDrawPromptHint(gSelectButton == KEY_CIRCLE ? CIRCLE_ICON : CROSS_ICON, 32, h - 34, "Iniciar");
-    maizoDrawPromptHint(TRIANGLE_ICON, 136, h - 34, "Opções");
-    fntRenderString(elem->font, 256, h - 31, ALIGN_NONE, w - 282, 24, "R3 Pesquisa | START Ajustes | L1/R1 Abas", MAIZO_MUTED);
-}
-
-static void drawMaizoCarousel(struct menu_list *menu, struct submenu_list *item,
-                              config_set_t *config, struct theme_element *elem)
-{
-    mutable_image_t *art = elem->extended;
-    maizo_entry_t *visible[5] = {NULL, NULL, NULL, NULL, NULL};
-    GSTEXTURE *textures[5] = {NULL, NULL, NULL, NULL, NULL};
-    static const int order[5] = {0, 4, 1, 3, 2};
-    static const int requestOrder[9] = {0, -1, 1, -2, 2, -3, 3, -4, 4};
-    int w, h, i, slot, covers = 1, position, total;
-    float progress = menuDashboardFocus();
-    float slide = menuDashboardSlide();
-    int dir = 0, shift;
-
-    if (slide > 0.0f)
-        dir = 1;
-    else if (slide < 0.0f)
-        dir = -1;
-
+    mutable_image_t *image = elem->extended;
+    GSTEXTURE *covers[5] = {NULL, NULL, NULL, NULL, NULL};
+    maizo_entry_t *entries[5] = {NULL, NULL, NULL, NULL, NULL};
+    const int requestOrder[5] = {2, 1, 3, 0, 4};
+    const int drawOrder[5] = {0, 4, 1, 3, 2};
+    maizo_entry_t *current = menuDashboardCarouselSlot(0);
+    int w, h, slot;
+    (void)menu;
+    (void)item;
     (void)config;
     rmGetScreenExtents(&w, &h);
     /* Layered dark dashboard, not the OPL list or its legacy menu captions. */
@@ -673,191 +608,69 @@ static void drawMaizoCarousel(struct menu_list *menu, struct submenu_list *item,
     rmDrawRect(0, h - 84, w, 84, MAIZO_SURFACE);
     rmDrawRect(0, h - 84, w, 1, MAIZO_DIVIDER);
     maizoDrawHeader(menuDashboardTab());
-    fntRenderString(elem->font, 31, 82, ALIGN_NONE, 340, 28,
-                    menuDashboardQuery()[0] ? menuDashboardQuery() : "BIBLIOTECA  /  JOGOS", MAIZO_MUTED);
-    position = menuDashboardPosition();
-    total = menuDashboardCount();
-
-    int layout = menuDashboardLayout();
-    configGetInt(configGetByType(CONFIG_OPL), "maizo_cover_mode", &covers);
-    if (layout) {
-        drawMaizoLibraryList(art, elem, w, h, layout == 1, covers);
+    if (!current)
         return;
-    }
-    if (!item || !art || !art->cache) {
-        fntRenderString(elem->font, w / 2, h / 2, ALIGN_CENTER, w - 80, 32,
-                        "Nenhuma capa disponivel", MAIZO_MUTED);
-        return;
-    }
 
-    configGetInt(configGetByType(CONFIG_OPL), "maizo_cover_mode", &covers);
-
-    /* Prefetch before drawing, in selected-first order. The cache has 10
-     * slots; nine nearby entries max avoid eviction-thrashing. Bypasses
-     * the legacy list->delay which produced black neighbours while moving. */
-    if (covers && gEnableArt) {
-        int prefetchCount = guiInactiveFrames >= 5 ? 9 : 5;
-        for (i = 0; i < prefetchCount; i++) {
-            int offset = requestOrder[i];
-            maizo_entry_t *entry = menuDashboardSlot(offset);
-            if (entry) {
-                menu_list_t *owner = entry->owner;
-                submenu_list_t *child = entry->item;
-                item_list_t *support = owner->item->userdata;
-                const char *startup = support->itemGetStartup(support, child->item.id);
-                GSTEXTURE *tex = NULL;
-                if (startup && child->item.cache_id && child->item.cache_uid)
-                    tex = cachePrefetchTexture(art->cache, support,
-                                               &child->item.cache_id[art->cache->userId],
-                                               &child->item.cache_uid[art->cache->userId],
-                                               (char *)startup);
-                if (offset >= -2 && offset <= 2)
-                    textures[offset + 2] = tex;
-            }
-        }
-    }
-
-    for (i = 0; i < 5; i++)
-        visible[i] = menuDashboardSlot(i - 2);
-
-    shift = (int)(slide * (float)(w * 21 / 100));
     for (slot = 0; slot < 5; slot++) {
-        int index = order[slot], selected = index == 2;
-        int hPct = selected ? 50 : (index == 0 || index == 4 ? 28 : 39);
-        int ch, cw, cx, cy, x, y;
+        int i = requestOrder[slot];
+        maizo_entry_t *entry = menuDashboardCarouselSlot(i - 2);
+        entries[i] = entry;
+        if (entry && entry->owner && entry->item && image->cache) {
+            menu_list_t *source = entry->owner;
+            submenu_list_t *game = entry->item;
+            covers[i] = getGameImageTexture(image->cache, source->item->userdata, &game->item);
+        }
+    }
+    for (slot = 0; slot < 5; slot++) {
+        int i = drawOrder[slot], distance = abs(i - 2);
+        int ch, cw, cx, cy, tw, th;
         GSTEXTURE *cover;
-        maizo_entry_t *entry = visible[index];
-
-        if (!entry)
+        if (!entries[i])
             continue;
-        /* The outgoing centre shrinks while the incoming card grows.
-         * Translate the whole track, including the focused card. */
-        if (dir && progress < 1.0f) {
-            int oldIndex = 2 - dir;
-            if (selected)
-                hPct = (int)(39.0f + 11.0f * progress);
-            if (index == oldIndex)
-                hPct = (int)(50.0f - 11.0f * progress);
-        }
-        ch = h * hPct / 100;
-        cw = rmWideScale(ch * 8 / 11);
-        cx = w / 2 + (index - 2) * (w * 21 / 100) + shift;
-        cy = h * 47 / 100;
-        x = cx - cw / 2;
-        y = cy - ch / 2;
-
-        cover = textures[index];
+        ch = distance == 0 ? 220 + (int)(5 * menuDashboardFocus()) :
+             distance == 1 ? 188 :
+                             148;
+        cw = rmWideScale(ch * 7 / 11);
+        cx = w / 2 + (i - 2) * 121;
+        if (i != 2)
+            cx += (int)(121 * menuDashboardSlide());
+        cy = 340 - ch / 2;
+        rmDrawRect(cx - cw / 2 - (i == 2 ? 3 : 1), cy - ch / 2 - (i == 2 ? 3 : 1),
+                   cw + (i == 2 ? 6 : 2), ch + (i == 2 ? 6 : 2),
+                   i == 2 ? MAIZO_ACCENT : MAIZO_DIVIDER);
+        rmDrawRect(cx - cw / 2, cy - ch / 2, cw, ch, MAIZO_CARD);
+        cover = covers[i];
         if (!cover || !cover->Mem)
-            cover = covers && art->defaultTexture ?
-                        &art->defaultTexture->source :
-                        NULL;
-        if (!cover || !cover->Mem)
-            cover = thmGetTexture(COVER_DEFAULT);
-        if (cover && cover->Mem) {
-            if (cover->Width && cover->Height) {
-                int fitted = rmWideScale(ch * cover->Width / cover->Height);
-                if (fitted > cw)
-                    ch = ch * cw / fitted;
-                else
-                    cw = fitted;
-                x = cx - cw / 2;
-                y = cy - ch / 2;
+            cover = image->defaultTexture ? &image->defaultTexture->source : NULL;
+        if (cover && cover->Mem && cover->Width > 0 && cover->Height > 0) {
+            /* Contain the image without cropping, stretching or an extra aspect scale. */
+            th = ch;
+            tw = rmWideScale((int)((long)ch * cover->Width / cover->Height));
+            if (tw > cw) {
+                th = (int)((long)th * cw / tw);
+                tw = cw;
             }
-            rmDrawPixmap(cover, cx, cy, ALIGN_CENTER, cw, ch,
-                         SCALING_NONE, gDefaultCol);
-        } else {
-            rmDrawRect(x, y, cw, ch, MAIZO_CARD);
-            maizoDrawIcon(entry->platform == MAIZO_APP ? MAIZO_ICON_APPS :
-                          entry->platform == MAIZO_PS1 ? MAIZO_ICON_PS1 :
-                                                         MAIZO_ICON_PS2,
-                          cx - 16, cy - 20, 32, MAIZO_BRIGHT);
-        }
-
-        if (selected) {
-            rmDrawRect(x + cw / 8, y + ch + 5,
-                       cw * 3 / 4, 2, MAIZO_ACCENT);
-            /* Use the game name; the obsolete SELECIONADO placeholder was
-             * taking the most prominent space in the selected card. */
-            fntRenderString(elem->font, cx, y + ch + 10,
-                            ALIGN_CENTER, cw + 115, 24,
-                            entry->title, MAIZO_TEXT);
+            if (tw > 0 && th > 0)
+                rmDrawPixmap(cover, cx, cy, ALIGN_CENTER, tw, th, SCALING_NONE, gDefaultCol);
         }
     }
-
+    fntRenderString(elem->font, w / 2, 365, ALIGN_CENTER, w - 64, 28,
+                    current->title, MAIZO_TEXT);
     {
-        maizo_entry_t *current = menuDashboardSlot(0);
-        menu_list_t *owner = current ? current->owner : NULL;
-        item_list_t *support = owner ? owner->item->userdata : NULL;
-        char counter[48];
-        const char *platform = current && current->platform == MAIZO_PS1 ?
-                                   "PlayStation 1" :
-                               current && current->platform == MAIZO_APP ?
-                                   "Homebrew / ELF" :
-                                   "PlayStation 2";
-        const char *origin = owner ? menuItemGetText(owner->item) : "";
-        int badgeX = w - 212;
-
-        /* Standard MAIZO identity: title > platform > real storage name,
-         * without inventing game genre, player count or display mode. */
-        snprintf(counter, sizeof(counter), "%d de %d", position, total);
-        if (current) {
-            maizoDrawIcon(current->platform == MAIZO_PS1 ? MAIZO_ICON_PS1 :
-                          current->platform == MAIZO_APP ? MAIZO_ICON_APPS :
-                                                           MAIZO_ICON_PS2,
-                          34, h - 59, 21, MAIZO_ACCENT);
-            fntRenderString(elem->font, 62, h - 59, ALIGN_NONE,
-                            badgeX - 78, 25, platform, MAIZO_MUTED);
-            if (current->favorite)
-                maizoDrawIcon(MAIZO_ICON_STAR, badgeX - 38,
-                              h - 75, 20, MAIZO_ACCENT);
-        }
-        /* The name appears once: centered under the selected case.
-         * The footer carries only the platform, source and position. */
-        rmDrawRect(badgeX, h - 72, 183, 36, MAIZO_CARD);
-        maizoDrawIcon(support && support->mode == ETH_MODE ?
-                          MAIZO_ICON_NETWORK :
-                      support && support->mode == HDD_MODE ?
-                          MAIZO_ICON_HDD :
-                          MAIZO_ICON_USB,
-                      badgeX + 9, h - 64, 20, MAIZO_BRIGHT);
-        fntRenderString(elem->font, badgeX + 36, h - 64,
-                        ALIGN_NONE, 144, 25, origin, MAIZO_TEXT);
-        maizoDrawPromptHint(gSelectButton == KEY_CIRCLE ? CIRCLE_ICON : CROSS_ICON, 32, h - 33, "Iniciar");
-        maizoDrawPromptHint(TRIANGLE_ICON, 136, h - 33, "Opções");
-        fntRenderString(elem->font, 254, h - 30, ALIGN_NONE, w - 450, 23, "R3 Pesquisa | START", MAIZO_MUTED);
-        fntRenderString(elem->font, w - 30, h - 30,
-                        ALIGN_RIGHT, 190, 23, counter, MAIZO_MUTED);
+        menu_list_t *source = current->owner;
+        const char *platform = current->platform == MAIZO_PS1 ? "PS1" :
+                               current->platform == MAIZO_APP ? "ELF" :
+                                                                "PS2";
+        char info[100];
+        snprintf(info, sizeof(info), "%s  |  %s", platform, menuItemGetText(source->item));
+        fntRenderString(elem->font, w / 2, 400, ALIGN_CENTER, w - 96, 24,
+                        info, MAIZO_MUTED);
+        snprintf(info, sizeof(info), "%d / %d", menuDashboardPosition(), menuDashboardCount());
+        fntRenderString(elem->font, 30, 422, ALIGN_NONE, 95, 22,
+                        info, MAIZO_MUTED);
     }
-}
-
-/* Cover / two screenshots, each with a single asynchronously loaded slot.
- * Original ART files are optional and never block input or boot. */
-GSTEXTURE *thmSupremeDetailArt(item_list_t *support, int id, int slot)
-{
-    if (!gEnableArt || !gTheme || !support || !support->itemGetStartup || slot < 0 || slot > 2 || !gTheme->detailArt[slot])
-        return NULL;
-    char *identity = support->itemGetStartup(support, id);
-    return identity ? cachePrefetchTexture(gTheme->detailArt[slot], support, &gTheme->detailArtId[slot], &gTheme->detailArtUid[slot], identity) : NULL;
-}
-
-void thmRenderSupremeMain(struct menu_list *menu, struct submenu_list *item,
-                          config_set_t *config)
-{
-    theme_element_t *elem = (menu && menu->item &&
-                             ((item_list_t *)menu->item->userdata)->mode == APP_MODE) ?
-                                gTheme->appsMainElems.first :
-                                gTheme->mainElems.first;
-    while (elem) {
-        if (elem->drawElem == &drawMaizoCarousel) {
-            drawMaizoCarousel(menu, item, config, elem);
-            return;
-        }
-        elem = elem->next;
-    }
-    guiDrawBGPlasma();
-    maizoDrawHeader(menuDashboardTab());
-    fntRenderString(gTheme->fonts[0], 320, 220, ALIGN_CENTER, 560, 45,
-                    "Biblioteca carregando...", MAIZO_MUTED);
+    if (current->favorite)
+        maizoDrawIcon(MAIZO_ICON_STAR, 34, 400, 18, MAIZO_ACCENT);
 }
 
 static void initGameImage(const char *themePath, config_set_t *themeConfig, theme_t *theme, theme_element_t *elem, const char *name, const char *pattern, int count, const char *texture, const char *overlay)
@@ -1197,12 +1010,13 @@ static void drawItemText(struct menu_list *menu, struct submenu_list *item, conf
 static void drawHintText(struct menu_list *menu, struct submenu_list *item, config_set_t *config, struct theme_element *elem)
 {
     if (thmGetGuiValue() == 0) {
-        int y = 456, x = 32;
-        x = guiDrawIconAndText(gSelectButton == KEY_CIRCLE ? CIRCLE_ICON : CROSS_ICON, _STR_RUN, elem->font, x, y, MAIZO_TEXT) + 14;
-        x = guiDrawIconAndText(TRIANGLE_ICON, _STR_OPTIONS, elem->font, x, y, MAIZO_MUTED) + 14;
-        maizoDrawIcon(MAIZO_ICON_STAR, x, y - 1, 18, MAIZO_ACCENT);
-        fntRenderString(elem->font, x + 22, y, ALIGN_NONE, 0, 0, "Quadrado", MAIZO_MUTED);
-        fntRenderString(elem->font, 608, y, ALIGN_RIGHT, 160, 24, "START: menu", MAIZO_MUTED);
+        int y = 451, x = 30;
+        rmDrawRect(24, 439, 592, 1, MAIZO_DIVIDER);
+        x = guiDrawIconAndText(gSelectButton == KEY_CIRCLE ? CIRCLE_ICON : CROSS_ICON, _STR_RUN, elem->font, x, y, MAIZO_TEXT) + 16;
+        x = guiDrawIconAndText(TRIANGLE_ICON, _STR_OPTIONS, elem->font, x, y, MAIZO_MUTED) + 16;
+        maizoDrawIcon(MAIZO_ICON_STAR, x, y, 17, MAIZO_MUTED);
+        fntRenderString(elem->font, x + 21, y, ALIGN_NONE, 90, 22, "Favorito", MAIZO_MUTED);
+        fntRenderString(elem->font, 608, y, ALIGN_RIGHT, 116, 22, "Start: menu", MAIZO_MUTED);
         return;
     }
     menu_hint_item_t *hint = menu->item->hints;

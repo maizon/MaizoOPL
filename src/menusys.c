@@ -170,6 +170,7 @@ int menuDashboardLayout(void)
     return value >= 0 && value <= 2 ? value : 0;
 }
 maizo_entry_t *menuDashboardSlot(int offset) { return maizoLibrarySlot(&dashboard, offset); }
+maizo_entry_t *menuDashboardCarouselSlot(int offset) { return maizoLibraryCarouselSlot(&dashboard, offset); }
 
 static int dashboardPlatform(menu_list_t *source)
 {
@@ -856,7 +857,9 @@ void submenuRebuildCache(submenu_list_t *submenu)
         if (submenu->item.cache_uid)
             free(submenu->item.cache_uid);
 
-        int size = gTheme->gameCacheCount * sizeof(int);
+        /* Low-memory fallback: an item without ART indices can still launch.
+         * The renderer will use its placeholder instead of dereferencing NULL. */
+        size_t size = gTheme->gameCacheCount > 0 ? (size_t)gTheme->gameCacheCount * sizeof(int) : 0;
         submenu->item.cache_id = size ? malloc(size) : NULL;
         submenu->item.cache_uid = size ? malloc(size) : NULL;
         if (submenu->item.cache_id && submenu->item.cache_uid) {
@@ -865,7 +868,8 @@ void submenuRebuildCache(submenu_list_t *submenu)
         } else {
             free(submenu->item.cache_id);
             free(submenu->item.cache_uid);
-            submenu->item.cache_id = submenu->item.cache_uid = NULL;
+            submenu->item.cache_id = NULL;
+            submenu->item.cache_uid = NULL;
         }
 
         submenu = submenu->next;
@@ -1298,123 +1302,30 @@ void menuRenderMenu()
     settingsBreadcrumb = NULL;
     guiDrawBGPlasma();
     if (thmGetGuiValue() == 0) {
-        const int leftX = 24, rightX = 231, rightWidth = 387;
-        int y, active = 0, first, pos = 0;
-        int panelHeight = gTheme->usedHeight - 165;
-        int categoryStep = (panelHeight - 12) / MAIZO_SETTING_CATEGORIES;
-        int categoryRows = MAIZO_SETTING_CATEGORIES;
-        if (categoryStep < 24) {
-            categoryStep = 24;
-            categoryRows = (panelHeight - 12) / categoryStep;
-            if (categoryRows < 1)
-                categoryRows = 1;
-        }
-        int categoryFirst = settingsCategory >= categoryRows ? settingsCategory - categoryRows + 1 : 0;
-        int visibleRows = (panelHeight - 73) / 35;
-        if (visibleRows < 1)
-            visibleRows = 1;
-        submenu_list_t *it;
-
-        rmDrawRect(0, 0, 640, gTheme->usedHeight, MAIZO_BLACK);
         maizoDrawHeader(MAIZO_SETTINGS);
-        rmDrawRect(0, 66, 640, 1, MAIZO_DIVIDER);
-        fntRenderString(gTheme->fonts[0], 30, 77, ALIGN_NONE,
-                        345, 30, "CONFIGURACOES", MAIZO_TEXT);
-
-        /* Fixed category navigation rail; input focus and content
-         * selection are independent. */
-        maizoDrawPanel(leftX, 120, 194, panelHeight, 0);
-        for (int i = categoryFirst; i < MAIZO_SETTING_CATEGORIES && i < categoryFirst + categoryRows; i++) {
-            int rowY = 130 + (i - categoryFirst) * categoryStep;
-            int highlighted = i == settingsCategory;
-            if (highlighted)
-                rmDrawRect(leftX + 3, rowY - 2, 188, categoryStep,
-                           settingsFocus ? MAIZO_DIVIDER : MAIZO_CARD);
-            if (highlighted)
-                rmDrawRect(leftX + 3, rowY - 2, 3, categoryStep, MAIZO_ACCENT);
-            maizoDrawIcon(settingsIcons[i], leftX + 12, rowY + 1, 18,
-                          highlighted ? MAIZO_BRIGHT : MAIZO_MUTED);
-            fntRenderString(gTheme->fonts[0], leftX + 38, rowY + 1,
-                            ALIGN_NONE, 152, 24, settingsNames[i],
-                            highlighted ? MAIZO_TEXT : MAIZO_MUTED);
+        /* Minimal category rail: one accent marker instead of ten boxes. */
+        rmDrawRect(24, 108, 194, 288, MAIZO_SURFACE);
+        rmDrawRect(234, 108, 382, 288, MAIZO_SURFACE);
+        for (int i = 0; i < 10; i++) {
+            int y = 112 + i * 28;
+            if (i == settingsCategory)
+                rmDrawRect(28, y + 2, 3, 22, MAIZO_ACCENT);
+            maizoDrawIcon(settingsIcons[i], 38, y + 6, 15,
+                          i == settingsCategory ? MAIZO_ACCENT : MAIZO_MUTED);
+            fntRenderString(gTheme->fonts[0], 65, y + 4, ALIGN_NONE, 148, 22,
+                            settingsNames[i], i == settingsCategory ? MAIZO_TEXT : MAIZO_MUTED);
         }
-
-        maizoDrawPanel(rightX, 120, rightWidth, panelHeight, 0);
-        fntRenderString(gTheme->fonts[0], rightX + 18, 127, ALIGN_NONE,
-                        rightWidth - 36, 26, settingsQuery[0] ? "RESULTADOS DA PESQUISA" : settingsNames[settingsCategory],
-                        MAIZO_TEXT);
-        fntRenderString(gTheme->fonts[0], rightX + 18, 151, ALIGN_NONE,
-                        rightWidth - 36, 22,
-                        settingsQuery[0] ? settingsQuery : maizoSettingsDescriptions[settingsCategory],
-                        MAIZO_MUTED);
-        maizoDrawSeparator(rightX + 18, 178, rightWidth - 36);
-
-        for (it = mainMenu; it; it = it->next, pos++)
-            if (it == mainMenuCurrent)
-                active = pos;
-        first = active >= visibleRows ? active - visibleRows + 1 : 0;
-
-        pos = 0;
-        y = 188;
-        for (it = mainMenu; it; it = it->next, pos++) {
-            const char *value = NULL;
-            int focus;
-            if (pos < first || pos >= first + visibleRows)
-                continue;
-            focus = it == mainMenuCurrent && settingsFocus;
-            if (it->item.id == MENU_PROMPT_STYLE) {
-                static const char *const promptNames[] = {"PLAYSTATION", "XBOX", "SWITCH"};
-                value = promptNames[maizoPromptStyle()];
-            } else if (it->item.id == MENU_VIEW_LAYOUT) {
-                static const char *const layouts[] = {"CARROSSEL", "GRADE", "LISTA"};
-                value = layouts[menuDashboardLayout()];
-            } else if (it->item.id == MENU_SOURCE_FILTER) {
-                int source = 0;
-                configGetInt(configGetByType(CONFIG_OPL), "maizo_source_filter", &source);
-                value = sourceNames[source >= 0 && source < MAIZO_SOURCE_COUNT ? source : 0];
-            } else if (it->item.id == MENU_ANIMATIONS) {
-                static const char *const anim[] = {
-                    "DESLIGADO", "SUAVE", "COMPLETA"};
-                value = anim[maizoAnimationMode()];
-            } else if (it->item.id == MENU_COVER_MODE) {
-                int enabled = 1;
-                configGetInt(configGetByType(CONFIG_OPL),
-                             "maizo_cover_mode", &enabled);
-                value = enabled ? "SIM" : "NÃO";
-            } else if (it->item.id == MENU_LIBRARY_SORT) {
-                static const char *const sortNames[] = {
-                    "NOME", "PLATAFORMA", "ORIGEM"};
-                int sort = 0;
-                configGetInt(configGetByType(CONFIG_OPL),
-                             "maizo_sort_mode", &sort);
-                if (sort < 0 || sort > 2)
-                    sort = 0;
-                value = sortNames[sort];
-            }
-            rmDrawRect(rightX + 10, y, rightWidth - 20, 33,
-                       focus ? MAIZO_CARD : MAIZO_SURFACE);
-            if (focus)
-                rmDrawRect(rightX + 10, y, 3, 33, MAIZO_ACCENT);
-            maizoDrawIcon(maizoSettingsActionIcon(it->item.id),
-                          rightX + 18, y + 7, 20,
-                          focus ? MAIZO_BRIGHT : MAIZO_MUTED);
-            fntRenderString(gTheme->fonts[0], rightX + 49, y + 7,
-                            ALIGN_NONE, value ? 215 : rightWidth - 93, 24,
+        fntRenderString(gTheme->fonts[0], 254, 117, ALIGN_NONE, 340, 23,
+                        settingsNames[settingsCategory], MAIZO_MUTED);
+        rmDrawRect(254, 142, 326, 1, MAIZO_DIVIDER);
+        int y = 160;
+        for (submenu_list_t *it = mainMenu; it; it = it->next) {
+            if (it == mainMenuCurrent && settingsFocus)
+                rmDrawRect(246, y - 1, 3, 21, MAIZO_ACCENT);
+            fntRenderString(gTheme->fonts[0], 260, y, ALIGN_NONE, 332, 23,
                             submenuItemGetText(&it->item),
-                            focus ? MAIZO_TEXT : MAIZO_MUTED);
-            if (value)
-                fntRenderString(gTheme->fonts[0], rightX + rightWidth - 20,
-                                y + 7, ALIGN_RIGHT, 115, 25, value,
-                                focus ? MAIZO_BRIGHT : MAIZO_MUTED);
-            else
-                maizoDrawIcon(MAIZO_ICON_CONFIRM, rightX + rightWidth - 40,
-                              y + 8, 18, focus ? MAIZO_BRIGHT : MAIZO_DISABLED);
-            y += 35;
-        }
-        if (!mainMenu) {
-            fntRenderString(gTheme->fonts[0], rightX + 23, 220,
-                            ALIGN_NONE, 330, 48,
-                            "Nenhuma opção encontrada", MAIZO_MUTED);
+                            it == mainMenuCurrent && settingsFocus ? MAIZO_TEXT : MAIZO_MUTED);
+            y += 31;
         }
 #ifndef PADEMU
         if (settingsCategory == 1)
