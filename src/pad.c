@@ -8,8 +8,6 @@
 #include "include/pad.h"
 #include "include/ioman.h"
 #include "include/gui.h"
-#include "include/system.h"
-#include <string.h>
 #include <libpad.h>
 #include "include/maizo_menu_input.h"
 #include <timer.h>
@@ -55,6 +53,7 @@ static unsigned short pad_count;
 /* Input safety: a new/untrusted HID or BT stream must publish one clean
  * neutral state before it is allowed to issue dashboard navigation. */
 static unsigned int maizoUsbArmed;
+static unsigned int maizoUsbNotified, maizoBtNotified;
 static u8 maizoUsbCenters[4] = {127, 127, 127, 127};
 static unsigned int maizoBtArmed;
 static int maizoPhysicalRescueMode;
@@ -343,6 +342,18 @@ static int maizoReadRemotePads(void)
             u32 remote;
             unsigned int neutral = maizoMenuPadNeutralMask(snapshot);
             unsigned int fresh;
+            maizoUsbNotified &= valid;
+            for (unsigned int slot = 0; slot < MAIZO_MENU_SLOTS; slot++) {
+                unsigned int bit = 1u << slot;
+                if ((valid & bit) && !(maizoUsbNotified & bit)) {
+                    static const char *const names[] = {
+                        "USB", "DualShock 3 USB", "DualShock 4 USB",
+                        "Guitarra USB", "Guitarra USB", "USB HID",
+                        "Twin USB", "Xbox 360 USB"};
+                    guiNotifyController(names[maizoMenuPadType(snapshot, slot)], slot + 1);
+                    maizoUsbNotified |= bit;
+                }
+            }
             maizoUsbArmed &= valid;
             fresh = neutral & ~maizoUsbArmed;
             for (int slot = 0; slot < MAIZO_MENU_SLOTS; ++slot) {
@@ -360,6 +371,7 @@ static int maizoReadRemotePads(void)
                 rslt = 1;
         } else {
             maizoUsbArmed = 0;
+            maizoUsbNotified = 0;
         }
     }
 
@@ -369,6 +381,16 @@ static int maizoReadRemotePads(void)
         unsigned int bit = 1u << i;
         if (ds34bt_get_status(i) & DS34BT_STATE_RUNNING) {
             u8 report[18];
+            if (!(maizoBtNotified & bit)) {
+                int type = ds34bt_get_pad_type(i);
+                const char *name = "Bluetooth";
+                if (type == 1)
+                    name = "DualShock 3 Bluetooth";
+                else if (type == 2)
+                    name = "DualShock 4 Bluetooth";
+                guiNotifyController(name, i + 1);
+                maizoBtNotified |= bit;
+            }
             if (ds34bt_get_data(i, report)) {
                 u16 buttons = report[0] | ((u16)report[1] << 8);
                 if (buttons == 0)
@@ -386,6 +408,7 @@ static int maizoReadRemotePads(void)
             }
         } else {
             maizoBtArmed &= ~bit;
+            maizoBtNotified &= ~bit;
         }
     }
     return rslt;
@@ -583,6 +606,8 @@ int startPads()
 #ifdef PADEMU
     maizoUsbArmed = 0;
     maizoBtArmed = 0;
+    maizoUsbNotified = 0;
+    maizoBtNotified = 0;
 #endif
 
     int maxports = padGetPortMax();

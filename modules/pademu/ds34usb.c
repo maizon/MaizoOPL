@@ -332,11 +332,9 @@ static void usb_release(int pad)
     hid_stream_generation[pad]++;
     hid_stream_state[pad] = 0;
     hid_pending[pad] = 0;
-    if (ds34pad[pad].type == MAIZOX360) {
-        ds34pad[pad].ds2.nButtonState = 0xffff;
-        mips_memset(&ds34pad[pad].data[2], 0x7f, 4);
-        mips_memset(&ds34pad[pad].data[6], 0, 12);
-    }
+    ds34pad[pad].ds2.nButtonState = 0xffff;
+    mips_memset(&ds34pad[pad].data[2], 0x7f, 4);
+    mips_memset(&ds34pad[pad].data[6], 0, 12);
     CpuResumeIntr(oldstate);
     if (pad == twin_root) {
         int secondary = twin_slots[1];
@@ -772,7 +770,7 @@ void ds34usb_set_rumble(u8 lrum, u8 rrum, int port)
 {
     if (port < 0 || port >= MAX_PADS ||
         ds34pad[port].type == MAIZOHID || ds34pad[port].type == TWINHID ||
-        ds34pad[port].type == MAIZOX360 || ds34pad[port].type == MAIZO_KEYBOARD)
+        ds34pad[port].type == MAIZOX360)
         return; /* These receivers have no verified output protocol. */
     WaitSema(ds34pad[port].sema);
 
@@ -921,7 +919,7 @@ int ds34usb_get_status(int port)
     if (port < 0 || port >= MAX_PADS || !ds34pad[port].enabled)
         return 0;
     if (ds34pad[port].type == MAIZOHID || ds34pad[port].type == TWINHID ||
-        ds34pad[port].type == MAIZOX360 || ds34pad[port].type == MAIZO_KEYBOARD)
+        ds34pad[port].type == MAIZOX360)
         return ds34pad[port].status; /* Cached, no USB wait in SIO2. */
 
     WaitSema(ds34pad[port].sema);

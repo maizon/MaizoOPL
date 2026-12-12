@@ -992,6 +992,7 @@ static int guiGamePadEmuUpdater(int modified)
         config_set_t *configSet = gameMenuLoadConfig(diaPadEmuConfig);
         configRemoveKey(configSet, CONFIG_ITEM_PADEMUSOURCE);
         guiGameLoadPadEmuConfig(configSet, configGetByType(CONFIG_GAME));
+        maizoPadEmuEditPort = 0;
     } else if (!forceGlobalPadEmu && previousSource != gPadEmuSource &&
                gPadEmuSource == SETTINGS_PERGAME) {
         config_set_t *configSet = gameMenuLoadConfig(diaPadEmuConfig);
@@ -1048,22 +1049,14 @@ static int guiGamePadEmuUpdater(int modified)
         maizoPadEmuMtap = PadEmuMtap;
         diaSetInt(diaPadEmuConfig, PADCFG_PADPORT, PadPort);
     }
-    if (PadPort < 0 || PadPort > 3) {
-        PadPort = 0;
-        diaSetInt(diaPadEmuConfig, PADCFG_PADPORT, PadPort);
-    }
-    if (!PadEmuMtap) {
+
+    {
+        diaSetEnum(diaPadEmuConfig, PADCFG_PADPORT,
+                   PadEmuPorts_enums[PadEmuMtap ? PadEmuMtapPort : 0]);
+        diaSetEnabled(diaPadEmuConfig, PADCFG_PADEMU_PORT, EnablePadEmu);
         if (PadPort != maizoPadEmuEditPort) {
-            PadEmuVib = !!((unsigned int)PadEmuSettings & MAIZO_PADEMU_VIB_BITS);
-            diaSetInt(diaPadEmuConfig, PADCFG_PADEMU_VIB, PadEmuVib);
-        }
-        if (PadPort != maizoPadEmuEditPort || PadEmuVib != maizoPadEmuVibration)
-            PadEmuSettings = (int)maizoPademuAssignPorts(PadEmuSettings, PadPort, PadEmuVib);
-        maizoPadEmuEditPort = PadPort;
-        maizoPadEmuVibration = PadEmuVib;
-        diaSetEnabled(diaPadEmuConfig, PADCFG_PADEMU_VIB, EnablePadEmu && PadPort != 3);
-    } else {
-        if (PadPort != maizoPadEmuEditPort) {
+            /* Changing the selector is not an edit of the old checkbox.
+             * The previous frame already stored that slot's value. */
             maizoPadEmuEditPort = PadPort;
             PadEmuPort = ((unsigned int)PadEmuSettings >> (8 + PadPort)) & 1;
             PadEmuVib = ((unsigned int)PadEmuSettings >> (16 + PadPort)) & 1;
@@ -1183,14 +1176,11 @@ void guiGameShowPadEmuConfig(int forceGlobal)
     if (forceGlobalPadEmu)
         guiGameLoadPadEmuConfig(NULL, configGetByType(CONFIG_GAME));
 
-    /* Restore the actual persisted port assignment, not a default P1. */
-    maizoPadEmuMtap = (PadEmuSettings >> 24) & 1;
-    maizoPadEmuEditPort = maizoPadEmuMtap ? 0 : maizoPademuPortChoice(PadEmuSettings);
-    maizoPadEmuVibration = maizoPadEmuMtap ? ((PadEmuSettings >> 16) & 1) :
-                                             !!((unsigned int)PadEmuSettings & MAIZO_PADEMU_VIB_BITS);
-    diaSetInt(diaPadEmuConfig, PADCFG_PADPORT, maizoPadEmuEditPort);
+    /* Re-entering the dialog must match the selected slot and checkbox.
+     * The previous selected port could survive while editPort reset to P1. */
+    diaSetInt(diaPadEmuConfig, PADCFG_PADPORT, 0);
     diaSetInt(diaPadEmuConfig, PADCFG_PADEMU_PORT, (PadEmuSettings >> 8) & 1);
-    diaSetInt(diaPadEmuConfig, PADCFG_PADEMU_VIB, maizoPadEmuVibration);
+    diaSetInt(diaPadEmuConfig, PADCFG_PADEMU_VIB, (PadEmuSettings >> 16) & 1);
 
     diaSetEnum(diaPadEmuConfig, PADCFG_PADEMU_SOURCE, settingsSource);
     diaSetEnum(diaPadEmuConfig, PADCFG_PADEMU_MODE, PadEmuModes);

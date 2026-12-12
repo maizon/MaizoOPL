@@ -321,6 +321,7 @@ void pademu_hookSio2man(sio2_transfer_data_t *td, Sio2McProc sio2proc)
     unsigned int physical, other, firstLen, secondLen = 0;
     unsigned int firstIn, firstOut, secondIn, secondOut, emulated;
     int first, second = -1, offset = -1;
+    u8 savedFirst = 0, savedSecond = 0;
 
     if (!td || !td->in || !td->out || td->in_size < 3 ||
         td->out_size < 3)
@@ -342,7 +343,7 @@ void pademu_hookSio2man(sio2_transfer_data_t *td, Sio2McProc sio2proc)
     if (other <= 1 && other != physical &&
         (td->regdata[1] & 0xf0) == 0x40) {
         if (maizoSio2PacketLengths(td->regdata[0], td->regdata[1],
-                                   td->in_size, td->out_size, &firstIn, &firstOut)) {
+                                  td->in_size, td->out_size, &firstIn, &firstOut)) {
             offset = firstIn;
             if (td->in[offset] != 1 || (td->in[offset + 1] & 0xf0) != 0x40)
                 goto native;
@@ -368,17 +369,24 @@ void pademu_hookSio2man(sio2_transfer_data_t *td, Sio2McProc sio2proc)
     if (!pad_inited)
         goto native;
 
-    /* An enabled but disconnected virtual slot must not disable a real pad. */
-    if (first >= 0 && !(PAD_GET_STATUS(first) & PAD_STATE_RUNNING))
-        first = -1;
-    if (second >= 0 && !(PAD_GET_STATUS(second) & PAD_STATE_RUNNING))
-        second = -1;
-    if (first < 0 && second < 0)
-        goto native;
-
-    /* Preserve the native transaction verbatim; replace only the virtual response. */
+    /* Keep the original SIO2 response for non-emulated physical ports.
+     * Only mask and overwrite the emulated command's own byte range. */
     if (first < 0 || (offset >= 0 && second < 0)) {
+        if (first >= 0) {
+            savedFirst = td->in[0];
+            td->in[0] = 0;
+        }
+        if (second >= 0) {
+            savedSecond = td->in[offset];
+            td->in[offset] = 0;
+        }
         sio2proc(td);
+        if (first >= 0)
+            td->in[0] = savedFirst;
+        if (second >= 0)
+            td->in[offset] = savedSecond;
+        /* A virtual device deliberately masked on the bus is no longer
+         * a missing physical controller from PADMAN's point of view. */
         emulated = (first >= 0 ? 1u : 0u) | (second >= 0 ? 2u : 0u);
         td->stat6c = maizoSio2MixedStatus(td->stat6c, emulated);
     } else {

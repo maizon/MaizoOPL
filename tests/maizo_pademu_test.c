@@ -101,19 +101,6 @@ int main(void)
         assert(maizoSio2MixedStatus(0x11100, 1) == 0x1100);
     }
 
-    {
-        unsigned char profiles[32], keyboard[8] = {0, 0, 29};
-        unsigned int mask;
-        maizoDefaultProfiles(profiles);
-        assert(maizoMapHid(1u << 14, profiles) == (1u << 14));
-        profiles[13] = 14;
-        profiles[14] = 16;
-        assert(maizoMapHid(1u << 14, profiles) == (1u << 13));
-        assert(maizoKeyboardMask(keyboard, 8, profiles, &mask) && mask == (1u << 14));
-        keyboard[2] = 1;
-        assert(!maizoKeyboardMask(keyboard, 8, profiles, &mask));
-        assert(!maizoKeyboardMask(keyboard, 4, profiles, &mask));
-    }
     puts("MAIZO: PadEmu P2, multitap, SIO2 and short USB press tests passed");
     return 0;
 }
