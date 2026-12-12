@@ -22,14 +22,14 @@ license_text = read("assets/maizo/tabler/LICENSE")
 assert "MIT License" in license_text
 assert "maizo_tabler_strokes.h" in ui
 assert "maizoDrawHeader(dashboard.tab)" in menu
-assert "MAIZO_SETTING_CATEGORIES 9" in menu
+assert "MAIZO_SETTING_CATEGORIES 10" in menu
 assert "maizo_sort_mode" in menu and "maizoLibrarySortMode" in menu
 assert "maizo_cover_mode" in menu and "maizo_cover_mode" in art
 assert "maizo_animation_mode" in ui
 assert "guiFrameId - focusStartFrame" in menu
 assert "cachePrefetchTexture" in art
 assert "thmRenderSupremeMain" in menu
-assert "CASE_OVERLAY" in art
+assert "rmDrawPixmap(cover" in art
 assert "hid_stream_thread" in read("modules/ds34usb/iop/ds34usb.c")
 assert "hid_stream_thread" in read("modules/pademu/ds34usb.c")
 assert "maizoPademuSetSlot" in read("src/guigame.c")

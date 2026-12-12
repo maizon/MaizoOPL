@@ -24,6 +24,7 @@
 #include "include/ethsupport.h"
 #include "include/appsupport.h"
 #include "include/maizo_filemgr.h"
+#include "include/maizo_store.h"
 
 enum MENU_IDs {
     MENU_SETTINGS = 0,
@@ -51,7 +52,13 @@ enum MENU_IDs {
     MENU_LIBRARY_SORT,
     MENU_COVER_MODE,
     MENU_LIBRARY_REFRESH,
-    MENU_FILE_MANAGER
+    MENU_FILE_MANAGER,
+    MENU_HOMEBREW_STORE,
+    MENU_INGAME_PRO,
+    MENU_INPUT_MAPPING,
+    MENU_SMB_STATUS,
+    MENU_PAD_HELP,
+    MENU_SETUP_DASH_NEXT
 };
 
 enum GAME_MENU_IDs {
@@ -110,6 +117,9 @@ static unsigned int librarySignature;
 static int dashboardError;
 static int settingsCategory;
 static int settingsFocus;
+static char settingsQuery[64];
+static int settingsRemember[10];
+static const char *settingsBreadcrumb;
 static unsigned int focusStartFrame;
 
 static void dashboardStartAnimation(void)
