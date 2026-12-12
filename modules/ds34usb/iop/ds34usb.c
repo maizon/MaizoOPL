@@ -1197,7 +1197,8 @@ static int rpc_buf[64] __attribute((aligned(16)));
 #define DS34USB_RESET      8
 
 #define DS34USB_TWIN_DIAG   9
-#define DS34USB_DEVICE_DIAG 10
+#define DS34USB_USB_DIAG    10
+#define DS34USB_MENU_STATE  11
 #define DS34USB_BIND_RPC_ID 0x18E3878E
 
 void rpc_thread(void *data)
@@ -1237,119 +1238,29 @@ void *rpc_sf(int cmd, void *data, int size)
             mips_memset(data, 0, 18);
             ds34usb_get_data((char *)data, 18, port);
             break;
-        }
-        case DS34USB_PROFILES: {
-            int oldstate;
-            unsigned int i;
-            const u8 *incoming = data;
-            if (size < MAIZO_PROFILE_SIZE)
-                break;
-            for (i = 0; i < MAIZO_PROFILE_SIZE; i++) {
-                if (maizoProfiles[i] != incoming[i])
-                    break;
-            }
-            if (i == MAIZO_PROFILE_SIZE)
-                break;
-            CpuSuspendIntr(&oldstate);
-            mips_memcpy(maizoProfiles, data, MAIZO_PROFILE_SIZE);
-            maizoSanitizeProfiles(maizoProfiles);
-            for (int i = 0; i < MAX_PADS; i++) {
-                if (ds34pad[i].type == MAIZOHID || ds34pad[i].type == MAIZO_KEYBOARD) {
-                    hid_pending[i] = 0;
-                    maizoInputSetButtons(&ds34pad[i].ds2, 0);
-                }
-            }
-            CpuResumeIntr(oldstate);
-            break;
-        }
-        case DS34USB_CAPTURE: {
-            u8 *out = data;
-            int intr;
-            hid_stream_pump();
-            mips_memset(out, 0, 40);
-            CpuSuspendIntr(&intr);
-            for (int port = 0; port < MAX_PADS; port++) {
-                u8 *slot = out + port * 20;
-                if (ds34pad[port].devId < 0 || !ds34pad[port].enabled ||
-                    !(ds34pad[port].status & DS34USB_STATE_RUNNING))
-                    continue;
-                slot[0] = ds34pad[port].type + 1;
-                slot[1] = hid_report_ready[port];
-                mips_memcpy(slot + 2, ds34pad[port].data, 6);
-                slot[8] = captureButtons[port] & 255;
-                slot[9] = captureButtons[port] >> 8;
-                mips_memcpy(slot + 10, captureKeys[port], 8);
-            }
-            CpuResumeIntr(intr);
-            break;
-        }
-        case DS34USB_MENU_PORT: {
-            u8 *out = data;
-            int intr;
-            unsigned int port = MAX_PADS;
-            if (size >= 4 && out[0] == MAIZO_MENU_MAGIC0 &&
-                out[1] == MAIZO_MENU_PORT_MAGIC1 && out[2] == MAIZO_MENU_PORT_VERSION)
-                port = out[3];
-            mips_memset(out, 0, MAIZO_MENU_PORT_SIZE);
-            if (port >= MAX_PADS)
-                break;
-            hid_stream_pump();
-            out[0] = MAIZO_MENU_MAGIC0;
-            out[1] = MAIZO_MENU_PORT_MAGIC1;
-            out[2] = MAIZO_MENU_PORT_VERSION;
-            out[3] = port;
-            CpuSuspendIntr(&intr);
-            if (ds34pad[port].enabled && ds34pad[port].devId >= 0 &&
-                (ds34pad[port].status & DS34USB_STATE_CONNECTED)) {
-                out[4] = ds34pad[port].type + 1;
-                if ((ds34pad[port].status & DS34USB_STATE_RUNNING) &&
-                    hid_report_ready[port]) {
-                    out[5] = 1;
-                    mips_memcpy(out + 8, ds34pad[port].data, 18);
-                }
-            }
-            CpuResumeIntr(intr);
-            break;
-        }
         case DS34USB_MENU_STATE: {
             u8 *snapshot = (u8 *)data;
-            int port;
-            /* One stateless 16-byte reply. No UsbInterruptTransfer waits in
-             * the GUI RPC path, no stale stack report and no phantom P3/P4.
-             * Only mark a slot valid after a real running device has
-             * published a complete DS2 state. */
-            hid_stream_pump();
-            mips_memset(snapshot, 0, MAIZO_MENU_SNAPSHOT_SIZE);
-            snapshot[8] = MAIZO_MENU_MAGIC0;
-            snapshot[9] = MAIZO_MENU_MAGIC1;
-            snapshot[10] = MAIZO_MENU_VERSION;
-            int oldstate;
-            CpuSuspendIntr(&oldstate);
+            int port, oldstate;
             for (port = 0; port < MAX_PADS; port++) {
+                u8 report[18];
                 unsigned int pos = port * 4;
-                /* Only decoded input may establish a stick center. */
-                if (hid_report_ready[port])
-                    snapshot[12] |= 1u << port;
-                snapshot[pos] = snapshot[pos + 1] = 0xff;
-                snapshot[pos + 2] = snapshot[pos + 3] = 0x7f;
-                if (!ds34pad[port].enabled || ds34pad[port].devId < 0 ||
-                    !(ds34pad[port].status & DS34USB_STATE_CONNECTED))
+                snapshot[pos] = snapshot[pos + 1] = 0xFF;
+                snapshot[pos + 2] = snapshot[pos + 3] = 0x7F;
+                if (!(ds34pad[port].status & DS34USB_STATE_RUNNING))
                     continue;
-                /* Connection is distinct from report readiness. Notify even
-                 * an idle Xbox/DS4 before it sends its first input packet. */
-                snapshot[15] |= ((ds34pad[port].type + 1) & 15) << (port * 4);
-                if (!(ds34pad[port].status & DS34USB_STATE_RUNNING) || !hid_report_ready[port])
-                    continue;
-                /* Diagnostics must never consume presses from GET_DATA. */
-                snapshot[pos] = ds34pad[port].data[0];
-                snapshot[pos + 1] = ds34pad[port].data[1];
-                snapshot[pos + 2] = ds34pad[port].data[4];
-                snapshot[pos + 3] = ds34pad[port].data[5];
-                snapshot[11] |= 1u << port;
+                if (ds34pad[port].type == MAIZOHID ||
+                    ds34pad[port].type == TWINHID) {
+                    CpuSuspendIntr(&oldstate);
+                    hid_copy_snapshot(report, sizeof(report), port);
+                    CpuResumeIntr(oldstate);
+                } else {
+                    ds34usb_get_data((char *)report, sizeof(report), port);
+                }
+                snapshot[pos] = report[0];
+                snapshot[pos + 1] = report[1];
+                snapshot[pos + 2] = report[4];
+                snapshot[pos + 3] = report[5];
             }
-            snapshot[13] = maizo_usb_stage;
-            snapshot[14] = maizo_usb_reports;
-            CpuResumeIntr(oldstate);
             break;
         }
         case DS34USB_RESET:

@@ -553,28 +553,31 @@ int readPads()
     }
 
 #ifdef PADEMU
-    /* Rescue is momentary: releasing the native chord always restores USB/BT. */
-    if ((paddata & (PAD_L1 | PAD_R1 | PAD_START)) ==
-        (PAD_L1 | PAD_R1 | PAD_START)) {
-        if (!maizoRescueHeld) {
-            maizoRescueStart = curtime;
-            maizoRescueHeld = 1;
-        } else if (maizoRescueHeld == 1 && curtime - maizoRescueStart >= 1500) {
-            maizoPhysicalRescueMode = 1;
-            maizoRescueHeld = 2;
+    /* A single RPC delivers the most recent USB HID reports of P1/P2 and
+     * multitap slots 1A..1D/2A..2D, even with no physical pad attached. */
+    {
+        u8 snapshot[MAIZO_MENU_SNAPSHOT_SIZE];
+        if (ds34usb_get_menu_state(snapshot)) {
+            u32 remote = maizoMenuPadMask(snapshot, gXSensitivity, gYSensitivity);
+            paddata |= remote;
+            if (remote)
+                rslt = 1;
         }
-    } else {
-        maizoRescueHeld = 0;
-        maizoPhysicalRescueMode = 0;
     }
-    /* Always poll remote ports, even in native rescue. Suppress only their
-     * input in rescue mode, never their connection notifications. */
-    if (!maizoPhysicalRescueMode)
-        rslt |= maizoReadRemotePads();
-    else {
-        u32 native = paddata;
-        maizoReadRemotePads();
-        paddata = native;
+
+    /* Keep the existing Bluetooth PadEmu consumer, but no longer tie it to
+     * physical ports enumerated by libpad. Distinct reads on each BT slot. */
+    for (i = 0; i < 2; ++i) {
+        if (ds34bt_get_status(i) & DS34BT_STATE_RUNNING) {
+            u8 report[18];
+            if (ds34bt_get_data(i, report)) {
+                u16 buttons = report[0] | ((u16)report[1] << 8);
+                u32 remote = 0xffffu ^ buttons;
+                paddata |= remote;
+                if (remote)
+                    rslt = 1;
+            }
+        }
     }
 #endif
 
