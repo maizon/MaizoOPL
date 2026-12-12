@@ -31,7 +31,7 @@ assert "mzSkyFogCodeOK(" in prepare
 assert "mzSkyReloadCodeOK(" in prepare
 assert "maizoSkyPrepare();" in menu.split("intmaizoIGR_MenuRun(", 1)[1]
 assert "if(mzProfilePending)" in menu
-install = api.split("staticvoidInstall_GSHandler(", 1)[1].split("static void Remove_GSHandler(", 1)[0]
+install = api.split("staticvoidInstall_GSHandler(", 1)[1].split("staticvoidRemove_GSHandler(", 1)[0]
 assert install.index("FlushCache(2);") < install.index("Enable_GSBreakpoint();")
 print("MAIZO launch isolation: legacy poll priority, deferred live options, vector publication PASS")
 
@@ -42,7 +42,7 @@ capture = pad.split("mz_capture_done:",1)[1].split("goto maizo_igr_poll_again",1
 assert capture.index("MaizoGsMonitorEnd(0)") < capture.index("maizoIgrResumeThreads()")
 end = api.split("voidMaizoGsMonitorEnd(",1)[1].split("#endif",1)[0]
 assert "if(!gsInstalled||!MaizoGsMonitorOnly)return;" in end
-assert "DisableGSM();" in end and "mtbpc %2" in end
+assert "DisableGSM();" in end and "mtbpc%2" in end
 assert "(MaizoGsSeen&need)!=need" in menu
 assert "MaizoGsMonitorEnd(1)" in read("ee_core/src/syshook.c")
 asm = read("ee_core/src/maizo_gsm_engine.S")
@@ -75,7 +75,7 @@ print("Menu recovery: complete FIFO packets, no VIF DMA borrowing PASS")
 
 assert "mzIgrVifFifoFits(*MZ_VIF1_STAT,*MZ_GIF_STAT,qwc)" in menu
 assert "0x50000000u|qwc" in menu and "fifo=0x10005000u" in menu
-drain=menu.split("staticintmzOverlayDrain(void)",1)[1].split("static int mzSendLine",1)[0]
+drain=menu.split("staticintmzOverlayDrain(void)",1)[1].split("staticintmzSendLine",1)[0]
 assert drain.index("mzWait(MZ_VIF1_STAT") < drain.index("mzWait(MZ_GIF_STAT")
 assert "mzDmaRegs" not in menu
 print("Dual FIFO route: full DIRECT submission and ordered drain PASS")
