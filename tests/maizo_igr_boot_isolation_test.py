@@ -21,7 +21,7 @@ assert "iWakeupThread(" in alarm
 assert "mzPollBoost" not in pad
 assert "ChangeThreadPriority(TH_SELF, 0);" in pad
 assert "maizoIGR_BootProfile" not in boot
-select = sky.split("void maizoSkySelect(", 1)[1].split("void maizoSkyPrepare(", 1)[0]
+select = sky.split("voidmaizoSkySelect(", 1)[1].split("voidmaizoSkyPrepare(", 1)[0]
 assert "skyPending=1;" in re.sub(r"\s+", "", select)
 for unsafe in ("skyValid(", "mzSkyRange(", "mzSkyFogCodeOK(", "mzSkyReloadCodeOK("):
     assert unsafe not in select
