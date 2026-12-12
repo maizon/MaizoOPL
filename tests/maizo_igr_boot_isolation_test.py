@@ -87,7 +87,7 @@ assert "pending && !mzPowerLatched" in power
 sample = pad.split("static __attribute__((noinline)) int mzIgrReadButtons",1)[1].split("static int maizoIgrButtons",1)[0]
 assert sample.index("int intr=DI();") < sample.index("p[k]=mb[k]")
 assert sample.index("mzPadSample(") < sample.index("if(intr)EI();")
-run = menu.split("int maizoIGR_MenuRun(",1)[1]
+run = menu.split("intmaizoIGR_MenuRun(",1)[1]
 assert run.index("if(!first)") < run.index("if(mzProfilePending)")
 system = read("src/system.c").split("void sysLaunchLoaderElf(",1)[1]
 assert system.index("fallbackCore = !proEnabled;") < system.index("ModuleStorageSize = sendIrxKernelRAM")
