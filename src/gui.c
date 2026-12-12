@@ -1,5 +1,4 @@
 #include "include/maizo_filemgr.h"
-/* MAIZO v1.0 release validation: keep UI sources on clang-format 12. */
 #include "include/cheatconfig.h"
 /*
  Copyright 2010, Volca
@@ -901,51 +900,51 @@ static void guiConfigureSource(int source, const char *name)
 
 void guiShowStorageConfig(void)
 {
-    static const char *const names[] = {"Todas", "USB", "Rede SMB", "MX4SIO", "HDD", "iLink", "Aplicativos", "PS1"};
-    const char *home[] = {"Todos", "PS2", "PS1", "Aplicativos", "Favoritos", NULL};
-    int result = -1;
-    do {
-        char labels[MAIZO_SOURCE_COUNT][64];
-        struct UIItem options[24] = {{0}};
-        int n = 0, initial = 0;
-        options[n++] = (struct UIItem) {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"FONTES DE JOGOS", -1}}};
-        options[n++].type = UI_SPLITTER;
-        for (int source = 1; source < MAIZO_SOURCE_COUNT; source++) {
-            int enabled = source == MAIZO_SOURCE_USB ? gBDMStartMode : source == MAIZO_SOURCE_MX4SIO ? gEnableMX4SIO :
-                                                                   source == MAIZO_SOURCE_ILINK      ? gEnableILK :
-                                                                   source == MAIZO_SOURCE_HDD        ? (gHDDStartMode || gEnableBdmHDD) :
-                                                                   source == MAIZO_SOURCE_SMB        ? gETHStartMode :
-                                                                   source == MAIZO_SOURCE_APP        ? gAPPStartMode :
-                                                                                                       gPS1StartMode;
-            snprintf(labels[source], sizeof(labels[source]), "%s - %s", names[source],
-                     !enabled ? "Desativado" : menuMaizoSourceAvailable(source) ? "Disponível" :
-                                                                                  "Aguardando");
-            options[n++] = (struct UIItem) {UI_BUTTON, 400 + source, 1, 1, -1, 0, 0, {.label = {labels[source], -1}}};
-            options[n++].type = UI_BREAK;
-        }
-        options[n++] = (struct UIItem) {UI_BUTTON, 420, 1, 1, -1, 0, 0, {.label = {"Aba inicial", -1}}};
-        options[n++].type = UI_BREAK;
-        options[n++].type = UI_TERMINATOR;
-        result = diaExecuteDialog(options, result, 1, NULL);
-        if (result > 400 && result < 400 + MAIZO_SOURCE_COUNT)
-            guiConfigureSource(result - 400, names[result - 400]);
-        else if (result == 420) {
-            struct UIItem homeDialog[] = {
-                {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"ABA INICIAL", -1}}},
-                {UI_SPLITTER},
-                {UI_ENUM, 421, 1, 1, -1, 0, 0, {.intvalue = {0, 0, 0, 0, home}}},
-                {UI_BREAK},
-                {UI_OK, 0, 1, 1, -1, 0, 0, {.label = {NULL, _STR_OK}}},
-                {UI_TERMINATOR}};
-            configGetInt(configGetByType(CONFIG_OPL), "maizo_home_tab", &initial);
-            diaSetInt(homeDialog, 421, initial >= 0 && initial < 5 ? initial : 0);
-            if (diaExecuteDialog(homeDialog, -1, 1, NULL) == UIID_BTN_OK) {
-                diaGetInt(homeDialog, 421, &initial);
-                configSetInt(configGetByType(CONFIG_OPL), "maizo_home_tab", initial);
-                saveConfig(CONFIG_OPL, 0);
+    if (thmGetGuiValue() != 0) {
+        guiShowConfigWithFocus(CFG_BDMMODE);
+        return;
+    }
+    for (;;) {
+        int selected;
+        struct UIItem options[] = {
+            {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"MAIZO / ARMAZENAMENTO", -1}}},
+            {UI_BREAK},
+            {UI_BUTTON, 301, 1, 1, -1, 0, 0, {.label = {"Fontes e dispositivos OPL", -1}}},
+            {UI_BREAK},
+            {UI_BUTTON, 302, 1, 1, -1, 0, 0, {.label = {"Gerenciar arquivos USB / MC / SMB", -1}}},
+            {UI_BREAK},
+            {UI_BUTTON, 303, 1, 1, -1, 0, 0, {.label = {"SMB / configuracao existente", -1}}},
+            {UI_BREAK},
+            {UI_BUTTON, 304, 1, 1, -1, 0, 0, {.label = {"wLaunchELF / operacoes avancadas", -1}}},
+            {UI_BREAK},
+            {UI_TERMINATOR}};
+        selected = diaExecuteDialog(options, -1, 1, NULL);
+        if (selected == 0)
+            break;
+        if (selected == 301)
+            guiShowConfigWithFocus(CFG_BDMMODE);
+        else if (selected == 302 || selected == 304)
+            maizoFileManagerOpen();
+        else if (selected == 303) {
+            char status[248];
+            if (gNetworkStartup == 0 && gPCShareName[0]) {
+                if (gPCShareAddressIsNetBIOS)
+                    snprintf(status, sizeof(status),
+                             "SMB OPL ja conectado.\nServidor: %s:%d\nCompartilhamento: %s\nUsuario: %s\nNenhuma senha sera solicitada.",
+                             gPCShareNBAddress, gPCPort, gPCShareName,
+                             gPCUserName);
+                else
+                    snprintf(status, sizeof(status),
+                             "SMB OPL ja conectado.\nServidor: %d.%d.%d.%d:%d\nCompartilhamento: %s\nUsuario: %s\nNenhuma senha sera solicitada.",
+                             pc_ip[0], pc_ip[1], pc_ip[2], pc_ip[3],
+                             gPCPort, gPCShareName, gPCUserName);
+            } else {
+                snprintf(status, sizeof(status),
+                         "SMB ainda nao conectado. Configure a rede em MAIZO / Rede e inicie ETH Games. Os dados ja salvos no OPL serao reutilizados.");
             }
+            guiMsgBox(status, 0, NULL);
         }
-    } while (result >= 401 && result <= 420);
+    }
 }
 
 void guiShowPS1Config(void)

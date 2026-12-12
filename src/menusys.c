@@ -24,8 +24,6 @@
 #include "include/ethsupport.h"
 #include "include/appsupport.h"
 #include "include/maizo_filemgr.h"
-#include "include/maizo_store.h"
-#include "include/cheatman.h"
 
 enum MENU_IDs {
     MENU_SETTINGS = 0,
@@ -52,7 +50,8 @@ enum MENU_IDs {
     MENU_DIAG_SYSTEM,
     MENU_LIBRARY_SORT,
     MENU_COVER_MODE,
-    MENU_LIBRARY_REFRESH
+    MENU_LIBRARY_REFRESH,
+    MENU_FILE_MANAGER
 };
 
 enum GAME_MENU_IDs {
@@ -565,7 +564,6 @@ static int settingsItemCategory(int id)
             return 4;
         case MENU_STORAGE_SETTINGS:
         case MENU_FILE_MANAGER:
-        case MENU_STORAGE_PERFORMANCE:
             return 5;
         case MENU_NET_CONFIG:
         case MENU_NET_UPDATE:
@@ -597,6 +595,7 @@ static void menuInitMainMenu(void)
         submenuAppendItem(&mainMenu, -1, "Informacoes tecnicas", MENU_DIAG_SYSTEM, -1);
         submenuAppendItem(&mainMenu, -1, "Video da interface", MENU_VIDEO_SETTINGS, -1);
         submenuAppendItem(&mainMenu, -1, "Armazenamento e fontes", MENU_STORAGE_SETTINGS, -1);
+        submenuAppendItem(&mainMenu, -1, "Gerenciar arquivos (USB / MC / SMB)", MENU_FILE_MANAGER, -1);
         submenuAppendItem(&mainMenu, -1, "Configuracoes PlayStation 1", MENU_PS1_SETTINGS, -1);
     }
 #ifdef MAIZO_IGR_MENU
@@ -1227,6 +1226,8 @@ static int maizoSettingsActionIcon(int id)
         case MENU_USB_DIAG:
         case MENU_STORAGE_SETTINGS:
             return MAIZO_ICON_USB;
+        case MENU_FILE_MANAGER:
+            return MAIZO_ICON_FOLDER;
         case MENU_NET_CONFIG:
         case MENU_NET_UPDATE:
         case MENU_START_NBD:
@@ -1654,50 +1655,9 @@ void menuHandleInputMenu()
         } else if (id == MENU_STORAGE_SETTINGS) {
             if (menuCheckParentalLock() == 0)
                 guiShowStorageConfig();
-        } else if (id == MENU_STORAGE_PERFORMANCE) {
-            if (menuCheckParentalLock() == 0)
-                guiShowStoragePerformance();
-        } else if (id == MENU_GAME_PREFERENCES) {
-            if (menuCheckParentalLock() == 0)
-                guiShowGamePreferences();
-        } else if (id == MENU_INGAME_PRO) {
-#ifdef MAIZO_IGR_MENU
-            if (menuCheckParentalLock() == 0) {
-                int enabled = 0, consent = 0;
-                config_set_t *cfg = configGetByType(CONFIG_OPL);
-                configGetInt(cfg, "maizo_igr_menu", &enabled);
-                configGetInt(cfg, "maizo_igr_consent", &consent);
-                enabled = enabled && consent;
-                if (enabled) {
-                    if (guiMsgBox("MAIZO In-Game PRO e experimental e pode "
-                                  "travar alguns jogos. Desativar?",
-                                  1, NULL)) {
-                        configSetInt(cfg, "maizo_igr_menu", 0);
-                        if (!saveConfig(CONFIG_OPL, 0)) {
-                            configSetInt(cfg, "maizo_igr_menu", 1);
-                            guiMsgBox("Nao foi possivel salvar. O recurso continua ligado.", 0, NULL);
-                        }
-                        menuInitMainMenu();
-                    }
-                } else {
-                    guiMsgBox("MAIZO In-Game PRO vem desativado por seguranca. "
-                              "Para aceitar os riscos e ativar, use o Setup Dash.",
-                              0, NULL);
-                    guiShowSetupDash(0);
-                    menuInitMainMenu();
-                }
-            }
-#else
-            guiMsgBox("Menu In-Game completo reservado para build de teste. "
-                      "Nucleo de jogos protegido.",
-                      0, NULL);
-#endif
         } else if (id == MENU_FILE_MANAGER) {
             if (menuCheckParentalLock() == 0)
                 maizoFileManagerOpen();
-        } else if (id == MENU_HOMEBREW_STORE) {
-            if (menuCheckParentalLock() == 0)
-                maizoStoreOpen();
         } else if (id == MENU_PS1_SETTINGS) {
             if (menuCheckParentalLock() == 0)
                 guiShowPS1Config();

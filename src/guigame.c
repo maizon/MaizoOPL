@@ -837,9 +837,7 @@ void guiGameShowBluetoothManager(void)
 }
 
 
-static u8 maizoUsbDiagIndex;
-static u8 maizoUsbDiagCount;
-static char maizoUsbStatus[112], maizoUsbInfo[112];
+static char twinDataLine[128];
 
 static void maizoUsbDiagRefresh(void)
 {
@@ -856,10 +854,32 @@ static void maizoUsbDiagRefresh(void)
     maizoUsbDiagCount = d[0];
     if (d[0] == 0) {
         diaSetLabel(diaTwinDiag, PADCFG_TWIN_DIAG_STATUS,
-                    "Nenhum dispositivo observado pelo driver USB");
-        diaSetLabel(diaTwinDiag, PADCFG_TWIN_DIAG_DATA,
-                    "Conecte um dispositivo e pressione Atualizar");
-        return;
+                    hid_status[d[0] < sizeof(hid_status) / sizeof(hid_status[0]) ? d[0] : 0]);
+        {
+            u8 menuReport[16] = {0};
+            if (ds34usb_get_menu_state(menuReport) &&
+                menuReport[8] == 0x4d && menuReport[9] == 0x5a) {
+                snprintf(twinDataLine, sizeof(twinDataLine),
+                         "VID:%04X PID:%04X PK:%u RX:%u READY:%02X SLOT:%02X BTN:%02X%02X",
+                         vid, pid, packet, d[9], menuReport[12],
+                         menuReport[11], menuReport[1], menuReport[0]);
+            } else {
+                snprintf(twinDataLine, sizeof(twinDataLine),
+                         "USB:%04X:%04X PK:%u BITS:%u RX:%u ERR:%u SEM RPC",
+                         vid, pid, packet, bits, d[9], d[12]);
+            }
+        }
+    } else {
+        u8 twin[8] = {0};
+        if (!ds34usb_get_twin_diag(twin)) {
+            diaSetLabel(diaTwinDiag, PADCFG_TWIN_DIAG_STATUS, "Diagnostico USB indisponivel");
+            return;
+        }
+        diaSetLabel(diaTwinDiag, PADCFG_TWIN_DIAG_STATUS,
+                    twin_status[twin[0] <= 7 ? twin[0] : 0]);
+        snprintf(twinDataLine, sizeof(twinDataLine),
+                 "TWIN 0810:0001 CL:%02X EP:%u IN P1/P2:%u/%u Estado:%02X",
+                 twin[1], twin[2], twin[3], twin[4], twin[5]);
     }
     if (d[1] == 0xFF) {
         maizoUsbDiagIndex = 0;
