@@ -2,6 +2,29 @@
 #ifndef MZ_IGR_LIVE_GUARD_H
 #define MZ_IGR_LIVE_GUARD_H
 #include "maizo_igr_pipeline.h"
+/* A LIVE paint pass is valid only for the complete target geometry.
+ * The same base pointer can be reused with a different stride, pixel
+ * format, display crop, or scale, so BP alone is not a frame identity. */
+typedef struct
+{
+    uint32_t bp, bw, psm, bpp, sx, sy, x, y;
+} mz_live_target_t;
+static inline int mzLiveTargetEqual(const mz_live_target_t *a,
+                                    const mz_live_target_t *b)
+{
+    return a && b && a->bp == b->bp && a->bw == b->bw &&
+           a->psm == b->psm && a->bpp == b->bpp &&
+           a->sx == b->sx && a->sy == b->sy &&
+           a->x == b->x && a->y == b->y;
+}
+/* Six QW of GIF setup leave ten QW for pixels in one atomic FIFO packet.
+ * Keep each width QW-aligned while reducing per-packet MMIO overhead. */
+static inline unsigned mzLiveChunkPixels(unsigned bpp)
+{
+    return bpp == 2u ? 80u : bpp == 3u ? 48u :
+                         bpp == 4u     ? 40u :
+                                         0u;
+}
 /* Raw PMODE/SMODE2 plus each enabled circuit's DISPFB and DISPLAY.
  * Filter transactions also need both circuits for exact restoration. */
 static inline int mzLiveSeenOK(uint32_t pmode, uint32_t seen, int both)

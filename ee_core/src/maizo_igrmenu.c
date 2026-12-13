@@ -1503,11 +1503,11 @@ static inline u32 mzLiveTicks(void)
                  : "=r"(t));
     return t;
 }
-static int mzLiveChunk(const u8 *pixels, unsigned x, unsigned y)
+static int mzLiveChunk(const u8 *pixels, unsigned x, unsigned y, unsigned width)
 {
     u32 packet[16 * 4] __attribute__((aligned(16)));
     u64 *q = (u64 *)packet;
-    unsigned qw = 32u * mzBpp / 16u, n = 6u + qw;
+    unsigned qw = width * mzBpp / 16u, n = 6u + qw;
     u32 *p = packet, fifo = 0x10006000u;
     const volatile u64 *r = GSMSourceGSRegs;
     q[0] = 4ULL | (1ULL << 60);
@@ -1516,7 +1516,7 @@ static int mzLiveChunk(const u8 *pixels, unsigned x, unsigned y)
     q[3] = 0x50;
     q[4] = (u64)(mzX + x) << 32 | (u64)(mzY + y) << 48;
     q[5] = 0x51;
-    q[6] = 32u | (1ULL << 32);
+    q[6] = (u64)width | (1ULL << 32);
     q[7] = 0x52;
     q[8] = 0;
     q[9] = 0x53;
@@ -1688,7 +1688,8 @@ int maizoIGR_LiveRun(int (*buttons)(u16 *, u32 *), int (*yield)(void))
     USE_LOCAL_EECORE_CONFIG;
     u8 pixels[PW * 2 * 4] __attribute__((aligned(16)));
     unsigned row = 0, x = 0, stalls = 0, stale = 0, prev = 0, held = 0, visible = 0, armed = 0;
-    unsigned oldSx = 0, oldSy = 0, oldBpp = 0, passBp = 0;
+    unsigned passValid = 0;
+    mz_live_target_t passTarget = {0};
     u32 lastFrame = 0;
     int result = MAIZO_IGR_UNAVAILABLE;
     if (!config->EnableMaizoIgrMenu || config->EnableGSMOp)
@@ -1779,31 +1780,34 @@ int maizoIGR_LiveRun(int (*buttons)(u16 *, u32 *), int (*yield)(void))
         }
         unsigned progress = 0;
         if (mzLiveSnapshot()) {
-            if (oldSx != mzSx || oldSy != mzSy || oldBpp != mzBpp) {
+            mz_live_target_t target = {
+                mzBp, (u32)mzBw, (u32)mzPsm, (u32)mzBpp,
+                (u32)mzSx, (u32)mzSy, (u32)mzX, (u32)mzY};
+            /* A title may reuse BP while changing the stride, PSM, or
+             * DISPLAY crop. Never finish one panel across two different
+             * scanout layouts; restart from the new observed target. */
+            if (!passValid || !mzLiveTargetEqual(&target, &passTarget)) {
                 row = x = visible = 0;
-                oldSx = mzSx;
-                oldSy = mzSy;
-                oldBpp = mzBpp;
+                passTarget = target;
+                passValid = 1;
             }
-            /* A framebuffer flip mid-pass would strand the first rows
-             * in the previous buffer (glitch fragments). Restart the
-             * pass in the buffer now displayed so a completed panel
-             * always lands whole in one buffer. */
-            if ((row || x) && mzBp != passBp)
-                row = x = visible = 0;
-            if (!row && !x)
-                passBp = mzBp;
             u32 start = mzLiveTicks();
             unsigned rendered = ~0u;
+            unsigned chunkPixels = mzLiveChunkPixels(mzBpp);
+            if (!chunkPixels)
+                break;
             while (progress < 1024u && mzLiveTicks() - start < 589824u) {
                 if (rendered != row) {
                     mzRenderLine(pixels, row);
                     rendered = row;
                 }
-                if (!mzLiveChunk(pixels, x, row))
+                unsigned width = PW * mzSx - x;
+                if (width > chunkPixels)
+                    width = chunkPixels;
+                if (!mzLiveChunk(pixels, x, row, width))
                     break;
                 progress++;
-                x += 32u;
+                x += width;
                 if (x >= PW * mzSx) {
                     x = 0;
                     if (++row >= PH * mzSy) {

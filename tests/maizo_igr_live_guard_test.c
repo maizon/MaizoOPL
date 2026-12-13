@@ -2,6 +2,24 @@
 #include "../ee_core/include/maizo_igr_live_guard.h"
 int main(void)
 {
+    mz_live_target_t target = {128, 10, 0, 4, 2, 1, 160, 49};
+    mz_live_target_t changed = target;
+    assert(mzLiveTargetEqual(&target, &changed));
+    changed.bw++;
+    assert(!mzLiveTargetEqual(&target, &changed));
+    changed = target;
+    changed.x++;
+    assert(!mzLiveTargetEqual(&target, &changed));
+    changed = target;
+    changed.psm++;
+    assert(!mzLiveTargetEqual(&target, &changed));
+    for (unsigned bpp = 2; bpp <= 4; bpp++) {
+        unsigned pixels = mzLiveChunkPixels(bpp);
+        assert(pixels && (pixels * bpp) % 16u == 0);
+        assert(6u + pixels * bpp / 16u <= 16u);
+        assert(((160u % pixels) * bpp) % 16u == 0);
+        assert(((320u % pixels) * bpp) % 16u == 0);
+    }
     assert(mzLiveSeenOK(1, 0x185, 0));
     assert(!mzLiveSeenOK(1, 0x185, 1));
     assert(mzLiveSeenOK(1, 0x785, 1));
