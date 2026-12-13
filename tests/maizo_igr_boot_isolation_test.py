@@ -87,12 +87,15 @@ install = api.split("staticvoidInstall_GSHandler(", 1)[1].split("staticvoidRemov
 assert install.index("FlushCache(2);") < install.index("Enable_GSBreakpoint();")
 print("MAIZO launch isolation: legacy poll priority, deferred live options, vector publication PASS")
 
-# Native games: the passive GS recorder is armed before the title runs
+# Native games: transient capture is installed before the title runs
 # only when In-Game PRO is enabled and GSM is off (else-if branch). The
 # privileged CRTC registers are write-only, so a recorder installed at
 # the chord can never observe PMODE/SMODE2 written once at video setup.
+# The trap/vector exist only inside the title's own SetGsCrt calls.
 assert "else if (config->EnableMaizoIgrMenu)" in boot
-assert "EnableMaizoGsMonitor();" in boot
+assert "EnableMaizoGsTransientCapture();" in boot
+assert "voidmzGsTransientBegin(void)" in api and "voidmzGsHookAfterCrt(void)" in api
+assert "gsTransientBoot" in api and "gsWantFullArm" in api
 assert "config->EnableGSMOp || EnableMaizoGsMonitor()" in pad
 capture = pad.split("mz_capture_done:",1)[1].split("goto maizo_igr_poll_again",1)[0]
 assert capture.index("MaizoGsMonitorEnd(0)") < capture.index("maizoIgrResumeThreads()")
@@ -111,7 +114,8 @@ assert "MaizoGsSeen" in other
 assert "maizo_other_partial" in other and "maizo_other_dispatch" in other
 assert "sw $zero, 0($t0)" not in other
 assert "sd $a1, 0($t0)" in other and "or $t2, $t2, $t1" in other and "nor $t2, $t2, $t1" in other
-print("Native GS: boot-armed passive capture, selective Seen, exact store widths PASS")
+assert "mzGsTransientBegin" in asm and "mzGsHookAfterCrt" in asm
+print("Native GS: transient SetGsCrt capture, selective Seen, exact store widths PASS")
 
 # The non-LIVE recovery path still tears down its temporary capture;
 # LIVE keeps the boot recorder armed across menu sessions.

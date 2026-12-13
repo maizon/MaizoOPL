@@ -359,6 +359,8 @@ nop
 
 
 Call_SetGsCrt:
+    jal     mzGsTransientBegin                      # transient boot capture: trap only inside this call
+    nop
     lw      $a3, Old_SetGsCrt                       # a3 -> original SetGsCrt function
     jalr    $a3                                     # Call original SetGsCrt
     nop
@@ -372,7 +374,7 @@ Skip_Call_Original_SetGsCrt:
  * For instance: UP (SLUS 21864)
  * -----------------------------------------------------------------------------------------
  */
-    jal Enable_GSBreakpoint
+    jal     mzGsHookAfterCrt                        # end transient capture, or re-arm legacy breakpoint
     nop
 
 # -----------------------------------------------------------------------------------------

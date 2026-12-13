@@ -123,14 +123,13 @@ static int eecoreInit(int argc, char **argv)
     }
 #ifdef MAIZO_IGR_MENU
     else if (config->EnableMaizoIgrMenu) {
-        /* Passive recorder armed before the title runs. PMODE, SMODE2
-         * and DISPLAY are commonly written once during video setup,
-         * long before any menu chord; a recorder installed only at the
-         * chord can therefore never observe them, and the privileged
-         * GS registers cannot be read back safely afterwards. The
-         * monitor-only handler forwards every game write unchanged
-         * unless the user later arms an explicit native transform. */
-        EnableMaizoGsMonitor();
+        /* Transient capture only: install the SetGsCrt hook so the
+         * title's own video setup is observed (PMODE/SMODE2/DISPLAY
+         * are write-only and written once, before any chord). No GS
+         * trap/vector exists during gameplay; it lives only inside
+         * the game's SetGsCrt calls. The full recorder is armed at
+         * the chord, preserving this snapshot. */
+        EnableMaizoGsTransientCapture();
     }
 #endif
 

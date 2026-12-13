@@ -78,6 +78,12 @@ extern volatile u32 MaizoGsMonitorOnly;
 extern u64 GSMSourceGSRegs[11];
 
 static int gsInstalled;
+/* Transient boot capture: only the SetGsCrt hook exists during play.
+ * The trap vector/breakpoint live only for the duration of the game's
+ * own SetGsCrt call, so ordinary gameplay runs completely untouched. */
+static int gsTransientBoot;
+static int gsTransientActive;
+static int gsWantFullArm;
 static unsigned int KSEG_backup[2]; // Copies of the original words at 0x80000100 and 0x80000104.
 
 /* Update GSM params */
@@ -209,14 +215,20 @@ extern volatile u32 MaizoNativeMask, MaizoNativeFieldInvert;
 extern volatile u32 MaizoGsFilterMode, MaizoGs480iMode, MaizoGs480iArmed;
 static u32 mzSavedBpc, mzSavedDab, mzSavedDabm;
 
-/* No GS debugging exception or syscall patch exists during ordinary
- * gameplay unless a user explicitly requests a native video override.
- * A new capture must not reuse stale write-only scanout values. */
-int EnableMaizoGsMonitor(void)
+/* Boot-time passive capture without a gameplay trap. PMODE, SMODE2
+ * and DISPLAY are write-only GS registers that titles program once
+ * (usually through the kernel SetGsCrt) long before any menu chord;
+ * they cannot be read back afterwards. Installing only the SetGsCrt
+ * hook at boot captures the BIOS writes of each SetGsCrt call (the
+ * trap exists only inside that call, see mzGsTransientBegin), while
+ * gameplay between SetGsCrt calls runs with no vector and no
+ * breakpoint at all. DISPFB, which BIOS SetGsCrt does not program,
+ * is captured after the chord arms the full recorder. */
+int EnableMaizoGsTransientCapture(void)
 {
-    int i;
     u32 bpc;
-    volatile u8 *flags = (volatile u8 *)&GSMFlags;
+    if (gsTransientBoot)
+        return 1;
     if (gsInstalled)
         return MaizoGsMonitorOnly != 0;
     int intr = DI();
@@ -236,18 +248,100 @@ int EnableMaizoGsMonitor(void)
     if (intr)
         EI();
     MaizoGsSeen = 0;
-    for (i = 0; i < 11; i++)
-        GSMSourceGSRegs[i] = 0;
-    for (i = 0; i < 19; i++)
-        flags[i] = 0;
+    MaizoGsMonitorOnly = 1;
+    if (GetSyscallHandler(__NR_SetGsCrt) != Hook_SetGsCrt)
+        Install_Hook_SetGsCrt();
+    gsTransientBoot = 1;
+    return 1;
+}
+
+/* Called from Hook_SetGsCrt asm immediately before the original
+ * SetGsCrt runs. In transient boot mode this installs the trap for
+ * exactly one call; in legacy GSM / full-arm mode it is a no-op. */
+void mzGsTransientBegin(void)
+{
+    if (!gsTransientBoot || gsInstalled || gsTransientActive)
+        return;
+    Install_GSHandler();
+    gsTransientActive = 1;
+}
+
+/* Called from Hook_SetGsCrt asm after the CRT setup returns. Ends a
+ * transient capture, or re-arms the breakpoint as legacy GSM did. */
+void mzGsHookAfterCrt(void)
+{
+    if (gsTransientActive) {
+        Remove_GSHandler();
+        gsTransientActive = 0;
+        if (gsWantFullArm) {
+            gsWantFullArm = 0;
+            EnableMaizoGsMonitor();
+        }
+        return;
+    }
+    if (!gsTransientBoot)
+        Enable_GSBreakpoint();
+}
+
+/* Full recorder for an explicit menu session. When transient boot
+ * capture already observed the title's SetGsCrt writes, preserve that
+ * snapshot instead of clearing it: PMODE/SMODE2/DISPLAY may never be
+ * rewritten again during gameplay. */
+int EnableMaizoGsMonitor(void)
+{
+    int i;
+    u32 bpc;
+    volatile u8 *flags = (volatile u8 *)&GSMFlags;
+    if (gsTransientActive) {
+        gsWantFullArm = 1;
+        return 1;
+    }
+    if (gsInstalled)
+        return MaizoGsMonitorOnly != 0;
+    int intr = DI();
+    ee_kmode_enter();
+    asm volatile("mfbpc %0\n\tsync.p"
+                 : "=r"(bpc));
+    if (bpc & 0xe0000000u) {
+        ee_kmode_exit();
+        if (intr)
+            EI();
+        return 0;
+    }
+    mzSavedBpc = bpc;
+    asm volatile("mfdab %0\n\tmfdabm %1\n\tsync.p"
+                 : "=r"(mzSavedDab), "=r"(mzSavedDabm));
+    ee_kmode_exit();
+    if (intr)
+        EI();
+    if (!gsTransientBoot) {
+        /* A fresh recorder must not reuse stale write-only values. */
+        MaizoGsSeen = 0;
+        for (i = 0; i < 11; i++)
+            GSMSourceGSRegs[i] = 0;
+        for (i = 0; i < 19; i++)
+            flags[i] = 0;
+    }
     MaizoGsMonitorOnly = 1;
     Install_GSHandler(); /* vector is visible before syscall can rearm */
-    Install_Hook_SetGsCrt();
+    if (GetSyscallHandler(__NR_SetGsCrt) != Hook_SetGsCrt)
+        Install_Hook_SetGsCrt();
+    gsTransientBoot = 0; /* the full recorder now owns the hook */
     return 1;
 }
 
 void MaizoGsMonitorEnd(int force)
 {
+    if (gsTransientBoot && !gsInstalled) {
+        if (!force)
+            return;
+        if (GetSyscallHandler(__NR_SetGsCrt) == Hook_SetGsCrt)
+            Remove_Hook_SetGsCrt();
+        gsTransientBoot = 0;
+        MaizoGsMonitorOnly = 0;
+        MaizoGsSeen = 0;
+        return;
+    }
     if (!gsInstalled || !MaizoGsMonitorOnly)
         return;
     if (!force && (MaizoNativeMask || MaizoNativeFieldInvert ||
@@ -277,8 +371,15 @@ void MaizoGsMonitorEnd(int force)
 /*--------------------------------------------*/
 void DisableGSM(void)
 {
-    if (!gsInstalled)
+    if (!gsInstalled) {
+        if (gsTransientBoot) {
+            if (GetSyscallHandler(__NR_SetGsCrt) == Hook_SetGsCrt)
+                Remove_Hook_SetGsCrt();
+            gsTransientBoot = 0;
+            MaizoGsMonitorOnly = 0;
+        }
         return;
+    }
     // Disable trapping before changing the mode or restoring the vector.
     Remove_GSHandler();
     if (GetSyscallHandler(__NR_SetGsCrt) == Hook_SetGsCrt)

@@ -16,6 +16,7 @@ void Enable_GSBreakpoint(void);
 void Disable_GSBreakpoint(void);
 void EnableGSM(void);
 #ifdef MAIZO_IGR_MENU
+int EnableMaizoGsTransientCapture(void);
 int EnableMaizoGsMonitor(void);
 void MaizoGsMonitorEnd(int force);
 extern volatile u32 MaizoGsSeen;

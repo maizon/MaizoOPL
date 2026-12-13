@@ -298,11 +298,7 @@ static void maizoIgrResumeThreads(void)
 static int IGR_Intc_ID = -1;
 
 /* IGR thread stack & stack size */
-#ifdef MAIZO_IGR_LIVE
-/* The LIVE run keeps its pixel line buffer and call chain on this
- * stack; 5 KiB could overflow into adjacent residents. */
-#define IGR_STACK_SIZE (8 * 1024)
-#elif defined(MAIZO_IGR_MENU)
+#ifdef MAIZO_IGR_MENU
 /* Keep extra headroom for the overlay packet and nested kernel calls.
  * The linker's independent 8 KiB main-stack assertion stays unchanged. */
 #define IGR_STACK_SIZE (5 * 1024)
