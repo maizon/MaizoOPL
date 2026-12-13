@@ -46,10 +46,25 @@ jobs:
             ee_core/ee_core.map
             ee_core/ee_core_fallback.map
           if-no-files-found: warn
-      - name: Upload optional In-Game ELF, only if memory guard passes
+      - name: Package complete installable In-Game build
+        if: success()
+        run: |
+          mkdir -p MAIZO-OPL-IGR-LIVE/docs
+          cp OPNPS2LD-*.ELF MAIZO-OPL-IGR-LIVE/OPNPS2LD.ELF
+          cp README.md CHANGELOG CREDITS LICENSE MAIZO-OPL-IGR-LIVE/
+          cp docs/MAIZO_INGAME_PRO.md MAIZO-OPL-IGR-LIVE/docs/
+          tar -czf MAIZO-OPL-IGR-LIVE-EXPERIMENTAL.tar.gz MAIZO-OPL-IGR-LIVE
+      - name: Upload installable In-Game package, only if memory guard passes
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: MAIZO-IGR-LIVE-EXPERIMENTAL
+          name: MAIZO-OPL-IGR-LIVE-EXPERIMENTAL
+          path: MAIZO-OPL-IGR-LIVE-EXPERIMENTAL.tar.gz
+          if-no-files-found: error
+      - name: Upload In-Game ELF for direct installation
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MAIZO-IGR-LIVE-ELF
           path: OPNPS2LD-*.ELF
           if-no-files-found: error
