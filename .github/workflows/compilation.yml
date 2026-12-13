@@ -47,13 +47,13 @@ jobs:
           cc -std=c99 -Wall -Wextra -Werror tests/maizo_igr_live_guard_test.c -o /tmp/maizo-igr-live-guard
           /tmp/maizo-igr-live-guard
 
-      - name: Compile the single complete release ELF
+      - name: Compile the single complete release ELF with guarded IGR
         env:
           MAIZO_EE_SIZE_FLAGS: "-Oz"
         run: |
           set -o pipefail
           make clean
-          make --trace release RTL=1 IGS=0 PADEMU=1 MAIZO_IGR_EXPERIMENTAL=1 MAIZO_IGR_LIVE_EXPERIMENTAL=1 MAIZO_MAGE_SKY_EXPERIMENTAL=1 2>&1 | tee build.log
+          make --trace release RTL=1 IGS=0 PADEMU=1 MAIZO_IGR_EXPERIMENTAL=1 MAIZO_MAGE_SKY_EXPERIMENTAL=1 2>&1 | tee build.log
 
       - name: Upload build log
         if: always()
