@@ -96,6 +96,7 @@ assert "else if (config->EnableMaizoIgrMenu)" in boot
 assert "EnableMaizoGsTransientCapture();" in boot
 assert "voidmzGsTransientBegin(void)" in api and "voidmzGsHookAfterCrt(void)" in api
 assert "gsTransientBoot" in api and "gsWantFullArm" in api
+assert "MaizoGsTransientPoll();" in pad and "MaizoGsMonitorPause();" in pad and "voidMaizoGsMonitorPause(void)" in api
 assert "config->EnableGSMOp || EnableMaizoGsMonitor()" in pad
 capture = pad.split("mz_capture_done:",1)[1].split("goto maizo_igr_poll_again",1)[0]
 assert capture.index("MaizoGsMonitorEnd(0)") < capture.index("maizoIgrResumeThreads()")

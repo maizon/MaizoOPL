@@ -84,6 +84,14 @@ static int gsInstalled;
 static int gsTransientBoot;
 static int gsTransientActive;
 static int gsWantFullArm;
+/* Post-SetGsCrt hold: libgraph/RW program DISPFB/DISPLAY from user
+ * mode immediately after SetGsCrt returns, so ending the transient
+ * trap at the return loses exactly those writes. Keep the trap for a
+ * short bounded window (poll ticks), disarming early once the core
+ * scanout set is complete. Gameplay after disarm is trap-free. */
+#define MZ_TRAP_HOLD_FRAMES 30u
+#define MZ_TRAP_MIN_AGE 4u
+static unsigned gsTrapHoldFrames, gsTrapAge;
 static unsigned int KSEG_backup[2]; // Copies of the original words at 0x80000100 and 0x80000104.
 
 /* Update GSM params */
@@ -264,6 +272,8 @@ void mzGsTransientBegin(void)
         return;
     Install_GSHandler();
     gsTransientActive = 1;
+    gsTrapHoldFrames = MZ_TRAP_HOLD_FRAMES;
+    gsTrapAge = 0;
 }
 
 /* Called from Hook_SetGsCrt asm after the CRT setup returns. Ends a
@@ -271,16 +281,51 @@ void mzGsTransientBegin(void)
 void mzGsHookAfterCrt(void)
 {
     if (gsTransientActive) {
-        Remove_GSHandler();
-        gsTransientActive = 0;
         if (gsWantFullArm) {
             gsWantFullArm = 0;
-            EnableMaizoGsMonitor();
+            gsTransientActive = 0;
+            gsTrapHoldFrames = 0;
+            gsTransientBoot = 0; /* owned by the full recorder now */
+            return;
         }
+        /* Still inside the post-SetGsCrt hold window: refresh it so
+         * the draw-environment writes that follow are captured too.
+         * MaizoGsTransientPoll() removes the trap when done. */
+        gsTrapHoldFrames = MZ_TRAP_HOLD_FRAMES;
         return;
     }
     if (!gsTransientBoot)
         Enable_GSBreakpoint();
+}
+
+static int mzGsCoreSeenOK(void)
+{
+    unsigned en = (unsigned)GSMSourceGSRegs[0] & 3u, need = 5u;
+    if (!en)
+        return 0;
+    if (en & 1u)
+        need |= (1u << 8); /* DISPLAY1 */
+    if (en & 2u)
+        need |= (1u << 10); /* DISPLAY2 */
+    return (MaizoGsSeen & need) == need;
+}
+
+/* Bounded trap lifetime, driven once per IGR poll tick. Disarms as
+ * soon as the core scanout registers are captured (and a minimum age
+ * has passed, so immediate user-mode writes are not cut off), or when
+ * the hold window expires. No-op outside transient boot capture. */
+void MaizoGsTransientPoll(void)
+{
+    if (!gsTransientActive || gsWantFullArm)
+        return;
+    if (gsTrapAge < 1000000u)
+        gsTrapAge++;
+    if ((gsTrapAge >= MZ_TRAP_MIN_AGE && mzGsCoreSeenOK()) ||
+        !gsTrapHoldFrames || --gsTrapHoldFrames == 0) {
+        Remove_GSHandler();
+        gsTransientActive = 0;
+        gsTrapHoldFrames = 0;
+    }
 }
 
 /* Full recorder for an explicit menu session. When transient boot
@@ -293,7 +338,14 @@ int EnableMaizoGsMonitor(void)
     u32 bpc;
     volatile u8 *flags = (volatile u8 *)&GSMFlags;
     if (gsTransientActive) {
-        gsWantFullArm = 1;
+        /* Trap and vector are already installed for the hold window:
+         * that is exactly the full recorder. Convert in place and
+         * preserve the snapshot instead of deferring to a later
+         * SetGsCrt that may never come. */
+        gsTransientActive = 0;
+        gsTrapHoldFrames = 0;
+        gsWantFullArm = 0;
+        gsTransientBoot = 0;
         return 1;
     }
     if (gsInstalled)
@@ -328,6 +380,21 @@ int EnableMaizoGsMonitor(void)
         Install_Hook_SetGsCrt();
     gsTransientBoot = 0; /* the full recorder now owns the hook */
     return 1;
+}
+
+/* End a LIVE menu session without losing the boot snapshot: remove
+ * only the trap/vector. The SetGsCrt hook and MaizoGsSeen stay, so
+ * the next chord re-arms instantly and mode changes still refresh
+ * the snapshot. Native transforms keep the handler installed. */
+void MaizoGsMonitorPause(void)
+{
+    if (!gsInstalled || !MaizoGsMonitorOnly)
+        return;
+    if (MaizoNativeMask || MaizoNativeFieldInvert ||
+        MaizoGsFilterMode || MaizoGs480iMode || MaizoGs480iArmed)
+        return;
+    Remove_GSHandler();
+    gsTransientBoot = 1;
 }
 
 void MaizoGsMonitorEnd(int force)

@@ -19,6 +19,8 @@ void EnableGSM(void);
 int EnableMaizoGsTransientCapture(void);
 int EnableMaizoGsMonitor(void);
 void MaizoGsMonitorEnd(int force);
+void MaizoGsMonitorPause(void);
+void MaizoGsTransientPoll(void);
 extern volatile u32 MaizoGsSeen;
 #endif
 void DisableGSM(void);

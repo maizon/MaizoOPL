@@ -506,6 +506,10 @@ maizo_igr_poll_again:
                             *(vu32 *)0x10009000,  /* D1_CHCR */
                             *(vu32 *)0x1000a000); /* D2_CHCR */
         }
+        /* Bounded post-SetGsCrt trap lifetime: cheap no-op unless a
+         * transient capture window is currently holding the trap. */
+        if (!config->EnableGSMOp)
+            MaizoGsTransientPoll();
 #endif
 #ifdef MAIZO_IGR_MENU
         if (1) {
@@ -826,10 +830,15 @@ maizo_igr_poll_again:
         mzGsCheckpointRelease(&mzGsResident.checkpoint);
 #endif
 #endif /* !LIVE */
-#ifndef MAIZO_IGR_LIVE
+#ifdef MAIZO_IGR_LIVE
+        /* LIVE: drop only the trap after the session. The SetGsCrt
+         * hook and the captured snapshot stay for the next opening,
+         * so gameplay runs trap-free between sessions. */
+        if (!config->EnableGSMOp)
+            MaizoGsMonitorPause();
+#else
         /* Release the temporary capture before ordinary game threads
-         * resume. LIVE keeps the passive recorder armed from boot so
-         * the scanout snapshot stays fresh for the next opening. */
+         * resume. */
         if (!config->EnableGSMOp)
             MaizoGsMonitorEnd(0);
 #endif
