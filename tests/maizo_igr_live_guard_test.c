@@ -16,7 +16,10 @@ int main(void)
     assert(!mzLivePathOK(0, 0, 0, 0, 4, 0, 0, 0x4000, 14));
     assert(!mzLivePathOK(0, 0, 0, 0, 0, 4, 0, 0x4000, 14));
     assert(!mzLivePathOK(0, 0, 0, 0, 0, 0x100, 0, 0x4000, 14));
-    assert(!mzLivePathOK(0, 0, 0, 0, 0, 0, 2, 0x4000, 14));
+    /* GIF IDLE bit (4) set and a pending W1C ch1 completion flag
+     * must not block a PATH3 enqueue; DMA error bits must. */
+    assert(mzLivePathOK(0, 0, 0, 0, 0, 0x10, 2, 0x4000, 14));
+    assert(!mzLivePathOK(0, 0, 0, 0, 0, 0, 0x2000, 0x4000, 14));
     assert(!mzLivePathOK(0, 0, 0, 0, 0, 0, 0, 0, 14));
     assert(!mzLivePathOK(0, 0, 0, 0, 0, 0, 0, 0x4000, 17));
     return 0;

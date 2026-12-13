@@ -20,9 +20,15 @@ static inline int mzLivePathOK(uint32_t dctrl, uint32_t enable,
                                uint32_t gif, uint32_t stat, uint32_t csr,
                                unsigned qwc)
 {
+    /* GIF_STAT bit 4 is IDLE (set exactly when the GIF is free):
+     * requiring it clear rejected every idle sample. The proven
+     * pipeline masks exclude bit 4; keep that. D_STAT bits 1/2 are
+     * W1C DMA completion flags games routinely leave pending; they
+     * do not block a CPU FIFO enqueue (mzIgrSafePath rejects only
+     * the error bits 13..15). */
     return !(dctrl & 12u) && !(enable & 0x10000u) &&
-           !(gif & 0x1f001fffu) && !(vif & 0x1f803f0fu) &&
-           !((ch1 | ch2) & 0x100u) && !(stat & 0xe006u) &&
+           !(gif & 0x1f001fe0u) && !(vif & 0x1f803f0fu) &&
+           !((ch1 | ch2) & 0x100u) && !(stat & 0xe000u) &&
            mzIgrGsFifoEmpty(csr) && mzIgrFifoFits(gif, qwc);
 }
 #endif
