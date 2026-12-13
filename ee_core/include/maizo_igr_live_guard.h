@@ -21,7 +21,9 @@ static inline int mzLiveTargetEqual(const mz_live_target_t *a,
  * Keep each width QW-aligned while reducing per-packet MMIO overhead. */
 static inline unsigned mzLiveChunkPixels(unsigned bpp)
 {
-    return bpp == 2u ? 80u : bpp == 3u ? 48u : bpp == 4u ? 40u : 0u;
+    return bpp == 2u ? 80u : bpp == 3u ? 48u :
+                         bpp == 4u     ? 40u :
+                                         0u;
 }
 /* Raw PMODE/SMODE2 plus each enabled circuit's DISPFB and DISPLAY.
  * Filter transactions also need both circuits for exact restoration. */
