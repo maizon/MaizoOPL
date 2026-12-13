@@ -13,7 +13,8 @@ menus = read("src/menusys.c")
 system = read("src/system.c")
 
 assert '"maizo_igr_menu", "maizo_igr_consent", "maizo_igr_notice_seen"' in gui
-assert "s->v[SD_IGR_ENABLE]=0; s->v[SD_IGR_CONSENT]=0;" in gui
+assert "s->v[SD_IGR_ENABLE] = 0;" in gui
+assert "s->v[SD_IGR_CONSENT] = 0;" in gui
 assert "const int last=11;" in gui
 assert "In-Game PRO: recurso experimental" in gui
 assert "EXPERIMENTAL - DESATIVADO POR PADRAO" in gui
