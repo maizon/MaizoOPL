@@ -61,9 +61,15 @@ menu = compact(read("ee_core/src/maizo_igrmenu.c"))
 api = compact(read("ee_core/src/maizo_gsm_api.c"))
 assert "#define MAIZO_IGR_POLL_PRIORITY 127" in pad
 assert "thread_param.initial_priority = 127;" in pad
-alarm = pad.split("static void IGR_Poll_Alarm(", 1)[1].split("#ifdef MAIZO_IGR_MENU", 1)[0]
+alarm = pad.split("static void IGR_Poll_Alarm(", 1)[1].split("static int IGR_WaitFrame", 1)[0]
 assert "iChangeThreadPriority(" not in alarm
+assert "iSignalSema(IGR_Poll_Sema)" in alarm
 assert "iWakeupThread(" in alarm
+wait = pad.split("static int IGR_WaitFrame(void)", 1)[1].split("#ifdef MAIZO_IGR_LIVE", 1)[0]
+assert "SetAlarm(256,IGR_Poll_Alarm,&IGR_Thread_ID)" in wait
+assert "WaitSema(IGR_Poll_Sema)" in wait
+assert "SleepThread();" in wait
+assert "CreateSema(&sema)" in pad and "DeleteSema(IGR_Poll_Sema)" in pad
 assert "mzPollBoost" not in pad
 assert "ChangeThreadPriority(TH_SELF, 0);" in pad
 assert "maizoIGR_BootProfile" not in boot
@@ -96,12 +102,21 @@ other = asm.split("\nmaizo_monitor_other_store:",1)[1].split("\nmaizo_native_bri
 for op in ("sq","sb","sh","sw","swl","swr","sdl","sdr"):
     assert re.search(r"^\s+"+op+r"\s+\$\w+, 0\(\$a3\)",other,re.M), op
 assert "MaizoGsSeen" in other
+mon = api.split("intEnableMaizoGsMonitor(void)", 1)[1].split("voidMaizoGsMonitorEnd(", 1)[0]
+assert "GSMSourceGSRegs[0]=*(volatileu64*)0x12000000;" in mon
+assert "GSMSourceGSRegs[2]=*(volatileu64*)0x12000020;" in mon
+assert "GSMSourceGSRegs[7]=*(volatileu64*)0x12000070;" in mon
+assert "GSMSourceGSRegs[10]=*(volatileu64*)0x120000a0;" in mon
+assert "MaizoGsSeen=(1u<<0)|(1u<<2)|(1u<<7)|(1u<<8)|(1u<<9)|(1u<<10);" in mon
+assert mon.index("Install_GSHandler();") < mon.index("GSMSourceGSRegs[0]=")
+assert mon.index("GSMSourceGSRegs[10]=") < mon.index("Install_Hook_SetGsCrt();")
+assert mon.index("MaizoGsSeen=(1u<<0)") < mon.index("Install_Hook_SetGsCrt();")
 print("Native GS: on-demand capture, exact store widths, no default boot trap PASS")
 
 # The recovery must not bring the permanent boot observer back.
 request=pad.split("config->EnableGSMOp || EnableMaizoGsMonitor()",1)[1].split("mz_capture_done:",1)[0]
 assert "attempt<180" in request
-assert "SetAlarm(256,IGR_Poll_Alarm" in request
+assert "IGR_WaitFrame()" in request
 assert request.index("if(maizoIGR_Preflight(0)){ready=1;break;}") < request.index("maizoIgrPauseThreads()")
 assert "mzPadMenuMerge(keys,v)" in pad
 assert "if(now&MZ_KEY_START)" in menu

@@ -62,6 +62,13 @@ static int mzPowerLatched;
 /* IGR Thread ID and interrupt handler */
 static int IGR_Thread_ID = -1;
 #ifdef MAIZO_IGR_MENU
+/* Menu builds sleep on a counting semaphore instead of a bare
+ * SleepThread(). The alarm can complete between arming it and entering
+ * the wait; iWakeupThread() on a running thread is discarded, which would
+ * leave the monitor asleep forever and make the menu impossible to open.
+ * The semaphore retains that completion until the waiter consumes it.
+ * Legacy builds keep the original SleepThread path untouched. */
+static int IGR_Poll_Sema = -1;
 /*
  * Optional compact overlay. Only pauses threads actually suspended here,
  * and keeps the SIF DMA alive so IOP padman can update the controller buffer.
@@ -396,19 +403,40 @@ static void IGR_Poll_Alarm(s32 alarm_id, u16 time, void *common)
     (void)time;
 
     int thread = *(int *)common;
+#ifdef MAIZO_IGR_MENU
+    /* Signal, never bare-wake: a wakeup that races ahead of the wait is
+     * lost, while a semaphore keeps it pending for the next wait. */
+    if (IGR_Poll_Sema >= 0) {
+        iSignalSema(IGR_Poll_Sema);
+        return;
+    }
+#endif
     if (thread > 0)
         iWakeupThread(thread);
+}
+
+/* Arm one roughly frame-length alarm and sleep until it completes.
+ * Returns 0 only when the alarm pool has no free slot. */
+static int IGR_WaitFrame(void)
+{
+    int id = SetAlarm(256, IGR_Poll_Alarm, &IGR_Thread_ID);
+    if (id < 0)
+        return 0;
+#ifdef MAIZO_IGR_MENU
+    if (IGR_Poll_Sema >= 0) {
+        WaitSema(IGR_Poll_Sema);
+        return 1;
+    }
+#endif
+    SleepThread();
+    return 1;
 }
 
 #ifdef MAIZO_IGR_MENU
 #ifdef MAIZO_IGR_LIVE
 static int maizoIgrLiveYield(void)
 {
-    int id = SetAlarm(256, IGR_Poll_Alarm, &IGR_Thread_ID);
-    if (id < 0)
-        return 0;
-    SleepThread();
-    return 1;
+    return IGR_WaitFrame();
 }
 #else
 static void maizoIgrYield(void)
@@ -443,7 +471,6 @@ static void IGR_Thread(void *arg)
     u32 Cop0_Perf;
     u32 dmaEnableR;
     int i;
-    int alarm_id;
 
     u8 pad_pos_state;
     u8 pad_pos_frame;
@@ -629,15 +656,10 @@ maizo_igr_poll_again:
         /*
          * Sleep until an EE alarm wakes this thread.
          * This avoids a permanent busy loop and does not use VBLANK.
+         * IGR_WaitFrame() retains a frame that completes before the
+         * wait starts, so the monitor can never sleep forever.
          */
-        alarm_id = SetAlarm(
-            256,
-            IGR_Poll_Alarm,
-            &IGR_Thread_ID);
-
-        if (alarm_id >= 0) {
-            SleepThread();
-        } else {
+        if (!IGR_WaitFrame()) {
             /*
              * An alarm slot should normally be available. Fall back to
              * a low-priority delay rather than sleeping forever.
@@ -792,10 +814,7 @@ maizo_igr_poll_again:
                  * another short capture. Never leave the title paused
                  * while sleeping on an alarm. */
                 ChangeThreadPriority(TH_SELF, pollPriority);
-                alarm_id = SetAlarm(256, IGR_Poll_Alarm, &IGR_Thread_ID);
-                if (alarm_id >= 0)
-                    SleepThread();
-                else {
+                if (!IGR_WaitFrame()) {
                     ChangeThreadPriority(TH_SELF, 127);
                     nopdelay();
                 }
@@ -1237,6 +1256,22 @@ void Install_IGR(void)
          */
         thread_param.initial_priority = 127;
 
+#ifdef MAIZO_IGR_MENU
+        /* One completion slot, created before the monitor thread can
+         * enter its first wait. If the kernel refuses it, IGR_WaitFrame()
+         * falls back to SleepThread(). */
+        if (IGR_Poll_Sema < 0) {
+            ee_sema_t sema;
+            sema.count = 0;
+            sema.max_count = 1;
+            sema.init_count = 0;
+            sema.wait_threads = 0;
+            sema.attr = 0;
+            sema.option = 0;
+            IGR_Poll_Sema = CreateSema(&sema);
+        }
+#endif
+
         IGR_Thread_ID = CreateThread(&thread_param);
 
         if (IGR_Thread_ID >= 0) {
@@ -1263,6 +1298,14 @@ void Install_IGR(void)
 
 void Reset_Padhook(void)
 {
+#ifdef MAIZO_IGR_MENU
+    /* ExecPS2 replaces the EE thread set; release this title's wakeup
+     * slot so repeated launches cannot accumulate kernel semaphores. */
+    if (IGR_Poll_Sema >= 0) {
+        DeleteSema(IGR_Poll_Sema);
+        IGR_Poll_Sema = -1;
+    }
+#endif
     IGR_Intc_ID = -1;
     IGR_Thread_ID = -1;
 }

@@ -242,6 +242,24 @@ int EnableMaizoGsMonitor(void)
         flags[i] = 0;
     MaizoGsMonitorOnly = 1;
     Install_GSHandler(); /* vector is visible before syscall can rearm */
+    /*
+     * The recorder is request-scoped, but many titles program the CRTC
+     * once during boot. Waiting for a fresh write would leave a valid
+     * display unresolvable and the menu would never open. PMODE, SMODE2
+     * and the DISPFB/DISPLAY pairs are readable GS registers, so seed
+     * the exact current hardware state after the trap is live. This is
+     * a one-time read, not a guessed mode or surface: every later game
+     * write is still captured and replaces these values, and the LIVE
+     * painter still requires the recorded registers to stay unchanged
+     * for the whole chunk it submits.
+     */
+    GSMSourceGSRegs[0] = *(volatile u64 *)0x12000000;  /* PMODE */
+    GSMSourceGSRegs[2] = *(volatile u64 *)0x12000020;  /* SMODE2 */
+    GSMSourceGSRegs[7] = *(volatile u64 *)0x12000070;  /* DISPFB1 */
+    GSMSourceGSRegs[8] = *(volatile u64 *)0x12000080;  /* DISPLAY1 */
+    GSMSourceGSRegs[9] = *(volatile u64 *)0x12000090;  /* DISPFB2 */
+    GSMSourceGSRegs[10] = *(volatile u64 *)0x120000a0; /* DISPLAY2 */
+    MaizoGsSeen = (1u << 0) | (1u << 2) | (1u << 7) | (1u << 8) | (1u << 9) | (1u << 10);
     Install_Hook_SetGsCrt();
     return 1;
 }

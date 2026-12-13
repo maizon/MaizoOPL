@@ -5,6 +5,10 @@ int main(void)
     assert(mzLiveSeenOK(1, 0x185, 0));
     assert(!mzLiveSeenOK(1, 0x185, 1));
     assert(mzLiveSeenOK(1, 0x785, 1));
+    /* Exact seed mask written by the request-scoped GS recorder. */
+    assert(mzLiveSeenOK(3, 0x785, 0));
+    assert(mzLiveSeenOK(3, 0x785, 1));
+    assert(mzLiveSeenOK(2, 0x785, 0));
     assert(mzLiveSeenOK(2, 0x605, 0));
     assert(!mzLiveSeenOK(3, 0x605, 0));
     assert(!mzLiveSeenOK(0, 0x785, 1));
