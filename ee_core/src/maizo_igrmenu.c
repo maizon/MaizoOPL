@@ -1688,7 +1688,7 @@ int maizoIGR_LiveRun(int (*buttons)(u16 *, u32 *), int (*yield)(void))
     USE_LOCAL_EECORE_CONFIG;
     u8 pixels[PW * 2 * 4] __attribute__((aligned(16)));
     unsigned row = 0, x = 0, stalls = 0, stale = 0, prev = 0, held = 0, visible = 0, armed = 0;
-    unsigned oldSx = 0, oldSy = 0, oldBpp = 0;
+    unsigned oldSx = 0, oldSy = 0, oldBpp = 0, passBp = 0;
     u32 lastFrame = 0;
     int result = MAIZO_IGR_UNAVAILABLE;
     if (!config->EnableMaizoIgrMenu || config->EnableGSMOp)
@@ -1785,9 +1785,17 @@ int maizoIGR_LiveRun(int (*buttons)(u16 *, u32 *), int (*yield)(void))
                 oldSy = mzSy;
                 oldBpp = mzBpp;
             }
+            /* A framebuffer flip mid-pass would strand the first rows
+             * in the previous buffer (glitch fragments). Restart the
+             * pass in the buffer now displayed so a completed panel
+             * always lands whole in one buffer. */
+            if ((row || x) && mzBp != passBp)
+                row = x = visible = 0;
+            if (!row && !x)
+                passBp = mzBp;
             u32 start = mzLiveTicks();
             unsigned rendered = ~0u;
-            while (progress < 96u && mzLiveTicks() - start < 147456u) {
+            while (progress < 1024u && mzLiveTicks() - start < 589824u) {
                 if (rendered != row) {
                     mzRenderLine(pixels, row);
                     rendered = row;
