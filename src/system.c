@@ -1160,10 +1160,11 @@ void sysLaunchLoaderElf(const char *filename, const char *mode_str, int size_cdv
     if (fallbackCore) {
         boot_elf = (u8 *)eecore_fallback_elf;
         coreSize = size_eecore_fallback_elf;
-#if defined(MAIZO_IGR_LIVE) || defined(MAIZO_IGR_RESTORE)
-        if (proEnabled)
-            compatflags |= COMPAT_MODE_6; /* unavailable menu chord must not reset */
-#endif
+        /* Legacy fallback keeps the proven Beta-39 boot flags. Forcing
+         * COMPAT_MODE_6 (POFF) here changed IOP boot behaviour for
+         * every arena-fallback title and black-screened games that
+         * booted with the legacy core. The stock chord behaviour in
+         * the fallback core is the documented legacy path. */
         if (proEnabled) {
             LOG("SYSTEM guarded legacy core fallback: module arena full\n");
         } else {

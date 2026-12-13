@@ -750,8 +750,43 @@ maizo_monitor_forward:
 # Do not claim a full 64-bit CRTC snapshot or transform the value.
 maizo_monitor_other_store:
 #ifdef MAIZO_IGR_MENU
+    # Selective invalidation: a partial store only invalidates the one
+    # CRTC register it touches, and stores at/above 0xB0 (PRIM, BGCOLOR,
+    # EXTBUF...) never invalidate scanout state. Clearing every Seen bit
+    # on any sq/sw made capture permanently unreachable for titles that
+    # write those registers each frame. An sq to an aligned CRTC
+    # register carries the full low 64-bit value, so capture it exactly
+    # like an sd and then forward the original sq unchanged.
+    sltiu   $t0, $v0, 0x00b0
+    beqz    $t0, maizo_other_dispatch
+    nop
+    li      $t0, 0x1f
+    bne     $s5, $t0, maizo_other_partial
+    nop
+    andi    $t0, $v0, 0x000f
+    bnez    $t0, maizo_other_dispatch
+    nop
+    srl     $t0, $v0, 1
+    addu    $t0, $t0, $s0
+    sd      $a1, 0($t0)
+    srl     $t0, $v0, 4
+    li      $t1, 1
+    sllv    $t1, $t1, $t0
     la      $t0, MaizoGsSeen
-    sw      $zero, 0($t0)
+    lw      $t2, 0($t0)
+    or      $t2, $t2, $t1
+    sw      $t2, 0($t0)
+    b       maizo_store_sq
+    nop
+maizo_other_partial:
+    srl     $t0, $v0, 4
+    li      $t1, 1
+    sllv    $t1, $t1, $t0
+    la      $t0, MaizoGsSeen
+    lw      $t2, 0($t0)
+    nor     $t2, $t2, $t1
+    sw      $t2, 0($t0)
+maizo_other_dispatch:
 #endif
     li      $t0, 0x1f
     beq     $s5, $t0, maizo_store_sq

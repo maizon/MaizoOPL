@@ -87,8 +87,12 @@ install = api.split("staticvoidInstall_GSHandler(", 1)[1].split("staticvoidRemov
 assert install.index("FlushCache(2);") < install.index("Enable_GSBreakpoint();")
 print("MAIZO launch isolation: legacy poll priority, deferred live options, vector publication PASS")
 
-# Native games must execute without a permanently installed GS trap.
-assert "EnableMaizoGsMonitor();" not in boot
+# Native games: the passive GS recorder is armed before the title runs
+# only when In-Game PRO is enabled and GSM is off (else-if branch). The
+# privileged CRTC registers are write-only, so a recorder installed at
+# the chord can never observe PMODE/SMODE2 written once at video setup.
+assert "else if (config->EnableMaizoIgrMenu)" in boot
+assert "EnableMaizoGsMonitor();" in boot
 assert "config->EnableGSMOp || EnableMaizoGsMonitor()" in pad
 capture = pad.split("mz_capture_done:",1)[1].split("goto maizo_igr_poll_again",1)[0]
 assert capture.index("MaizoGsMonitorEnd(0)") < capture.index("maizoIgrResumeThreads()")
@@ -102,9 +106,15 @@ other = asm.split("\nmaizo_monitor_other_store:",1)[1].split("\nmaizo_native_bri
 for op in ("sq","sb","sh","sw","swl","swr","sdl","sdr"):
     assert re.search(r"^\s+"+op+r"\s+\$\w+, 0\(\$a3\)",other,re.M), op
 assert "MaizoGsSeen" in other
-print("Native GS: on-demand capture, exact store widths, no default boot trap PASS")
+# Selective invalidation: partial stores clear only their own CRTC bit;
+# sq to an aligned CRTC register captures the full low 64-bit value.
+assert "maizo_other_partial" in other and "maizo_other_dispatch" in other
+assert "sw $zero, 0($t0)" not in other
+assert "sd $a1, 0($t0)" in other and "or $t2, $t2, $t1" in other and "nor $t2, $t2, $t1" in other
+print("Native GS: boot-armed passive capture, selective Seen, exact store widths PASS")
 
-# The recovery must not bring the permanent boot observer back.
+# The non-LIVE recovery path still tears down its temporary capture;
+# LIVE keeps the boot recorder armed across menu sessions.
 request=pad.split("config->EnableGSMOp || EnableMaizoGsMonitor()",1)[1].split("mz_capture_done:",1)[0]
 assert "attempt<180" in request
 assert "IGR_WaitFrame()" in request

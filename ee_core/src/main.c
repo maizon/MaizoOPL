@@ -121,8 +121,18 @@ static int eecoreInit(int argc, char **argv)
         /* Saved live geometry is applied only at the first safe menu boundary. */
         EnableGSM();
     }
-    /* GSM OFF: no graphics exception vector or SetGsCrt hook at boot.
-     * The PRO recorder is requested by the explicit menu chord. */
+#ifdef MAIZO_IGR_MENU
+    else if (config->EnableMaizoIgrMenu) {
+        /* Passive recorder armed before the title runs. PMODE, SMODE2
+         * and DISPLAY are commonly written once during video setup,
+         * long before any menu chord; a recorder installed only at the
+         * chord can therefore never observe them, and the privileged
+         * GS registers cannot be read back safely afterwards. The
+         * monitor-only handler forwards every game write unchanged
+         * unless the user later arms an explicit native transform. */
+        EnableMaizoGsMonitor();
+    }
+#endif
 
     set_ipconfig();
 
