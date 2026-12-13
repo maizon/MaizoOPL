@@ -17,46 +17,71 @@
 #include "coreconfig.h"
 #include "maizo_igrmenu.h"
 #include "maizo_igr_state.h"
+#include "cheat_api.h"
+#include "maizo_igr_profile.h"
 #include "maizo_igr_filter.h"
 #include "maizo_gs_runtime.h"
+#ifdef MAIZO_MAGE_SKY_EXPERIMENTAL
+#include "maizo_mage_sky.h"
+#endif
 #include "maizo_gs_probe.h"
 #include "maizo_gs_480i_bridge.h"
 #include "maizo_igr_monitor.h"
+#include "maizo_igr_gsm_layout.h"
+#include "maizo_igr_pipeline.h"
+#include "maizo_igr_input.h"
+#ifdef MAIZO_IGR_RESTORE
+#include "maizo_restore.h"
+#include "maizo_restore_guard.h"
+#include "../../modules/iopcore/common/maizo_restore_integrity.h"
+#endif
 #define IGRM_FONT_DATA
 #include "maizo_igrmfont.h"
 
-#define PW 160
-#define PH 126
-#define MAX_LINES 12
-#define CHARS 25
-#define MZ_D1_CHCR    ((vu32 *)0x10009000)
-#define MZ_D1_MADR    ((vu32 *)0x10009010)
-#define MZ_D1_QWC     ((vu32 *)0x10009020)
-#define MZ_D1_TADR    ((vu32 *)0x10009030)
-#define MZ_D2_CHCR    ((vu32 *)0x1000a000)
-#define MZ_D8_MADR    ((vu32 *)0x1000d010)
-#define MZ_D_RBSR     ((vu32 *)0x1000e040)
-#define MZ_D_CTRL     ((vu32 *)0x1000e000)
-#define MZ_D_STAT     ((vu32 *)0x1000e010)
-#define MZ_D_ENABLER  ((vu32 *)0x1000f520)
-#define MZ_D_ENABLEW  ((vu32 *)0x1000f590)
-#define MZ_GIF_STAT   ((vu32 *)0x10003020)
-#define MZ_VIF1_STAT  ((vu32 *)0x10003c00)
-#define CHCR_STR 0x100
-#define VIF_STALLED 0x00800f00
-#define VIF_FQC 0x1f000000
-#define GIF_BUSY 0x1f000c00
+#define PW           160
+#define PH           126
+#define MAX_LINES    12
+#define CHARS        23
+#define MZ_D1_CHCR   ((vu32 *)0x10009000)
+#define MZ_D1_MADR   ((vu32 *)0x10009010)
+#define MZ_D1_QWC    ((vu32 *)0x10009020)
+#define MZ_D1_TADR   ((vu32 *)0x10009030)
+#define MZ_D2_CHCR   ((vu32 *)0x1000a000)
+#define MZ_D8_CHCR   ((vu32 *)0x1000d000)
+#define MZ_D8_MADR   ((vu32 *)0x1000d010)
+#define MZ_D_RBSR    ((vu32 *)0x1000e040)
+#define MZ_D_CTRL    ((vu32 *)0x1000e000)
+#define MZ_D_STAT    ((vu32 *)0x1000e010)
+#define MZ_D_ENABLER ((vu32 *)0x1000f520)
+#define MZ_D_ENABLEW ((vu32 *)0x1000f590)
+#define MZ_GIF_STAT  ((vu32 *)0x10003020)
+#define MZ_VIF1_STAT ((vu32 *)0x10003c00)
+#define MZ_GS_CSR    ((vu64 *)0x12001000)
+#define CHCR_STR     0x100
+#define VIF_STALLED  0x00800f00
+#define VIF_FQC      0x1f000000
+#define GIF_BUSY     0x1f001fe0
 
 extern u64 GSMSourceGSRegs[11];
 extern u64 GSMDestGSRegs[11];
 extern u8 GSMFlags[19];
 extern u16 GSMSourceSetGsCrt[3];
+extern u16 GSMDestSetGsCrt[3];
+extern volatile u32 MaizoNativeMask;
+extern volatile u64 MaizoNativeSource[2], MaizoNativeTarget[2];
+extern volatile u32 MaizoGsMonitorOnly, MaizoNativeFieldInvert;
+extern volatile u32 MaizoGs480iMode, MaizoGs480iArmed;
+extern u32 MaizoGs480iOriginalFix;
+extern u64 MaizoGs480iOriginalSMODE2;
 extern volatile u32 MaizoGsFilterMode;
 extern volatile u32 MaizoGsFilterPrimary;
-extern volatile u32 MaizoGsFilterSourceEN;
+extern volatile u32 MaizoGsFilterSourceEN, MaizoNativeSmoothMaxFBP;
 extern volatile u64 MaizoGsFilterPMODE;
 extern volatile u64 MaizoGsFilterBaseFB;
 extern volatile u64 MaizoGsFilterBaseDisplay;
+#ifdef MAIZO_IGR_OVERLAY_SIDE
+#include "maizo_overlay_side.h"
+#endif
 
 typedef struct
 {
@@ -251,67 +276,144 @@ static void __attribute__((noinline)) mzPage(const maizo_igr_state_t *s)
     int i, count = maizoIgrPageCount(s->page);
     static const char *const mainNames[6] = {
         "CONTINUAR", "IMAGEM E VIDEO", "CONTROLES", "JOGO E CHEATS",
-        "SISTEMA", "VOLTAR AO MAIZO"
-    };
-    static const char *const systemNames[4] = {
-        "CONTINUAR", "SAIR DO JOGO", "DESLIGAR PS2", "VOLTAR"
-    };
-    mzLineCount=0;
-    mzSelectedY=25+s->selected*10;
-    mzLine(4,8,3,"MAIZO IN-GAME PRO");
-    mzLine(15,8,1,"-----------------------");
-    if(s->page==MZ_PAGE_MAIN){
-        for(i=0;i<count;i++)mzLine(25+i*10,11,4,mainNames[i]);
-    }else if(s->page==MZ_PAGE_VIDEO){
-        if(!s->video_caps){
-            mzLine(25,11,5,"STRETCH X: REQUER GSM");
-            mzLine(35,11,5,"STRETCH Y: REQUER GSM");
-            mzLine(45,11,5,"POSICAO X: REQUER GSM");
-            mzLine(55,11,5,"POSICAO Y: REQUER GSM");
-            mzLine(65,11,5,"PRESET: REQUER GSM");
-            mzLine(75,11,5,"FIELD FIX: REQUER GSM");
-            mzLine(85,11,4,"FILTROS GRAFICOS >");
-            mzLine(95,11,5,"RESTAURAR: REQUER GSM");
-            mzLine(105,11,4,"VOLTAR");
-        }else{
-        mzValue(0,"STRETCH X",s->width*2,1);
-        mzValue(1,"STRETCH Y",s->height*2,1);
-        mzValue(2,"POSICAO X",s->x*2,0);
-        mzValue(3,"POSICAO Y",s->y*2,0);
-        mzLine(65,11,4,"PRESET 4:3 / EXPANDIDO");
-        mzLine(75,11,4,s->field_fix?"FIELD FIX    ON":"FIELD FIX    OFF");
-        mzLine(85,11,4,"FILTROS GRAFICOS >");
-        mzLine(95,11,4,"RESTAURAR IMAGEM");
-        mzLine(105,11,4,"VOLTAR");
+        "SISTEMA", "VOLTAR AO MAIZO"};
+    static const char *const systemNames[5] = {
+        "CONTINUAR", "SAIR DO JOGO", "DESLIGAR PS2", "VOLTAR", "SALVAR E SAIR"};
+    USE_LOCAL_EECORE_CONFIG;
+    mzLineCount = 0;
+    mzSelectedY = 25 + s->selected * 10;
+#ifdef MAIZO_IGR_LIVE
+    mzLine(4, 8, 3, "MAIZO LIVE PRO");
+#else
+    mzLine(4, 8, 3, "MAIZO IN-GAME PRO");
+#endif
+#ifdef MAIZO_IGR_LIVE
+    mzLine(15, 8, 1, mzLiveVideoStatus == 1 ? "VIDEO: AGUARDE" : mzLiveVideoStatus == 2 ? "VIDEO: N/D" :
+                                                                                          "------------------");
+#else
+    mzLine(15, 8, 1, "------------------");
+#endif
+    if (s->page == MZ_PAGE_MAIN) {
+        for (i = 0; i < count; i++)
+            mzLine(25 + i * 10, 11, 4, mainNames[i]);
+    } else if (s->page == MZ_PAGE_VIDEO) {
+        if (!s->video_caps) {
+            static const char *const labels[9] = {
+#ifdef MAIZO_IGR_LIVE
+                "STRETCH X: N/D", "STRETCH Y: N/D",
+                "POS. X: N/D", "POS. Y: N/D",
+                "PRESET: N/D", "FIELD: N/D",
+                "FILTROS >", "RESTAURAR: N/D", "VOLTAR"
+#else
+                "STRETCH X: GSM OFF", "STRETCH Y: GSM OFF",
+                "POS. X: GSM OFF", "POS. Y: GSM OFF",
+                "PRESET: GSM OFF", "FIELD: GSM OFF",
+                "FILTROS >", "RESTAURAR: GSM OFF", "VOLTAR"
+#endif
+            };
+            for (i = 0; i < 9; i++)
+                if (i == 5 && s->native_field_caps)
+                    mzLine(75, 11, 4, s->field_fix ? "FIELD INV ON" : "FIELD INV OFF");
+                else
+                    mzLine(25 + i * 10, 11, (i == 6 || i == 8) ? 4 : 5, labels[i]);
+        } else {
+            int native = s->video_caps == MZ_VIDEO_NATIVE, legacy = s->legacy_geometry;
+            mzValue(0, native ? (s->width > 0 ? "ZOOM X (X)" : "REC X (X ZOOM)") : "JANELA X",
+                    s->width * (legacy && !native ? 4 : 1), 0);
+            mzValue(1, native ? (s->height > 0 ? "ZOOM Y (X)" : "REC Y (X ZOOM)") : "JANELA Y",
+                    s->height * (legacy && !native ? 2 : 1), 0);
+            mzValue(2, "POSICAO X", s->x * (legacy && !native ? 2 : 1), 0);
+            mzValue(3, "POSICAO Y", s->y * (legacy && !native ? 2 : 1), 0);
+            mzLine(65, 11, 4, native ? "PRESET RECORTE" : "PRESET 4:3/EXPAND.");
+            mzLine(75, 11, (!native || s->native_field_caps) ? 4 : 5,
+                   (!native || s->native_field_caps) ? (s->field_fix ? "FIELD ON" : "FIELD OFF") : "FIELD: N/D");
+            mzLine(85, 11, 4, "FILTROS >");
+            mzLine(95, 11, 4, legacy ? "RESET P/ AJUSTE FINO" : "RESTAURAR IMAGEM");
+            mzLine(105, 11, 4, "VOLTAR");
         }
-    }else if(s->page==MZ_PAGE_FILTERS){
-        mzLine(25,11,s->filter_caps&2?4:5,
-               s->filter_caps&2?(s->filter_mode==2?"DEFLICKER     ON":"DEFLICKER    OFF"):
-                                "DEFLICKER INDISP.");
-        mzLine(35,11,s->filter_caps&1?4:5,
-               s->filter_caps&1?(s->filter_mode==1?"SHARP         ON":"SHARP        OFF"):
-                                "SHARP     INDISP.");
-        mzLine(45,11,s->filter_caps&2?4:5,
-               s->filter_caps&2?(s->filter_mode==2?"SMOOTH        ON":"SMOOTH       OFF"):
-                                "SMOOTH    INDISP.");
-        mzLine(55,11,5,"AA1: CONTROLE DO JOGO");
-        mzLine(65,11,5,"TEXTURA: DO JOGO");
-        mzLine(75,11,4,"VOLTAR");
-        mzLine(105,8,5,"GS 2 CIRCUITOS / 480I");
-    }else if(s->page==MZ_PAGE_PADS){
-        mzLine(25,11,4,"PAD EMU: CONFIG. MAIZO");
-        mzLine(35,11,4,"VOLTAR");
-        mzLine(56,8,5,"MUDAR DRIVER AO JOGAR");
-        mzLine(66,8,5,"NAO E UNIVERSAL.");
-    }else if(s->page==MZ_PAGE_GAME){
-        mzLine(25,11,4,"CHEATS: CONFIG. MAIZO");
-        mzLine(35,11,4,"IGS: L1+L2+R1+R2+UP");
-        mzLine(45,11,4,"VOLTAR");
-        mzLine(66,8,5,"CHEATS EM TEMPO REAL");
-        mzLine(76,8,5,"AINDA NAO SUPORTADOS");
-    }else{
-        for(i=0;i<count;i++)mzLine(25+i*10,11,4,systemNames[i]);
-        if(s->confirm)mzLine(78,8,5,"CONFIRME NOVAMENTE");
+    } else if (s->page == MZ_PAGE_FILTERS) {
+        mzIntentLine(0, "DEFLICKER", mzIntentGet(s->draw_modes, 6), s->filter_caps & 2, 0, "");
+        mzIntentLine(1, "SHARP", mzIntentGet(s->draw_modes, 5), s->filter_caps & 1, 0, "");
+        mzIntentLine(2, "SMOOTH", mzIntentGet(s->draw_modes, 6), s->filter_caps & 2, 0, "");
+        mzIntentLine(3, "AA1", mzIntentGet(s->draw_modes, 0), s->draw_caps & 1, 0, " SEM AA1");
+        mzIntentLine(4,
+#ifdef MAIZO_MAGE_SKY_EXPERIMENTAL
+                     mzSkyMenu ? "SKY MIP" :
+#endif
+                                 "BILINEAR",
+                     mzIntentGet(s->draw_modes, 1), s->draw_caps & 2, mzGsShared->native_owned & 2, " NEAREST");
+        mzIntentLine(5, "DITHER", mzIntentGet(s->draw_modes, 2), s->draw_caps & 4, 0, " SEM DITHER");
+        mzLine(85, 11, 4, "GS AO VIVO >");
+        mzLine(95, 11, s->frame480i_caps ? 4 : 5,
+               s->frame480i_caps ?
+                   (s->frame480i_mode ? (MaizoGs480iMode ? "480P>480I ATIVO" : "480P>480I ARMADO") : "480P>480I OFF") :
+                   "480P>480I N/D");
+        mzLine(105, 11, 4, "VOLTAR");
+    } else if (s->page == MZ_PAGE_GS_STATUS) {
+        mzLine(25, 11, 4, "VOLTAR");
+        mzIntentLine(1, "SCANLINES", mzIntentGet(s->draw_modes, 3), s->draw_caps & MZ_DRAW_SCANLINES, 0, " 50%");
+        mzIntentLine(2, "LOD", mzIntentGet(s->draw_modes, 4), s->draw_caps & MZ_DRAW_LOD, 0, " PERF");
+        mzLine(55, 11, 4, "EFEITOS GRAFICOS >");
+        mzValue(4, "PATH1", mzGsProbe.path1_active, 0);
+        mzValue(5, "PATH2", mzGsProbe.path2_active, 0);
+        mzValue(6, "PATH3", mzGsProbe.path3_active, 0);
+        /* Visibility is evidence-based: count only actual GS writes
+         * changed by a verified pre-DMA adapter, NOT mere hook presence. */
+        mzValue(7, "GS ALTERADOS",
+                mzRuntimeMetrics.edits.primitive_changes +
+                    mzRuntimeMetrics.edits.texture_changes +
+                    mzRuntimeMetrics.edits.dither_changes +
+                    mzRuntimeMetrics.edits.scanmask_changes + mzRuntimeMetrics.edits.fog_changes,
+                0);
+        mzLine(105, 8, 5, mzGsRuntimeCaps() ? (mzOverlayPath == 3 ? "HOOK ON / MENU GIF" : "HOOK ON / MENU VIF") : (mzOverlayPath == 3 ? "HOOK N/D / MENU GIF" : "HOOK N/D / MENU VIF"));
+    } else if (s->page == MZ_PAGE_EFFECTS_1 || s->page == MZ_PAGE_EFFECTS_2) {
+        static const char *const effects[MZ_EFFECT_COUNT] = {
+            "MOTION BLUR", "SCREEN BLUR", "BLOOM", "GLOW", "DEPTH OF FIELD", "FILM GRAIN", "FOG",
+            "HEAT HAZE", "COLOR FILTER", "LENS FLARE", "DISTORTION", "SOMBRAS", "PARTICULAS", "REFLEXOS"};
+        unsigned start = s->page == MZ_PAGE_EFFECTS_2 ? 7u : 0u;
+        for (i = 0; i < 7; i++) {
+            unsigned id = start + i, cap = s->effect_caps & (1u << id), mode = mzIntentGet(s->effect_modes, id);
+            const char *name = effects[id];
+#ifdef MAIZO_MAGE_SKY_EXPERIMENTAL
+            if (id == MZ_EFFECT_SCREEN_BLUR && mzSkyReloadMenu)
+                name = "BLUR RECARGA";
+#endif
+            mzIntentLine(i, name, mode, cap, mzGsShared->native_owned & (1u << (8u + id)), "");
+        }
+        mzLine(95, 11, 4, start ? "< EFEITOS 1/2" : "EFEITOS 2/2 >");
+        mzLine(105, 11, 4, "VOLTAR");
+    } else if (s->page == MZ_PAGE_PADS) {
+        mzLine(25, 11, 4, "PAD EMU: CONFIG.");
+        mzLine(35, 11, 4, "VOLTAR");
+        mzLine(56, 8, 5, "DRIVER: NAO AO VIVO");
+        mzLine(66, 8, 5, "COMPAT. LIMITADA");
+    } else if (s->page == MZ_PAGE_GAME) {
+        mzLine(25, 11, s->cheat_caps ? 4 : 5, s->cheat_caps ? (s->cheat_paused ? "CHEATS: PAUSADOS" : "CHEATS: ATIVOS") : "CHEATS: N/D");
+        mzLine(35, 11, s->live_count ? 4 : 5, s->live_count ? (MaizoLiveCount && s->cheat_caps ? "LISTA DE CHEATS >" : "LISTA SOMENTE LEITURA >") : "LISTA: N/D");
+        mzLine(45, 11, 4, "VOLTAR");
+        if (s->cheat_caps) {
+            mzValue(5, "CODIGOS RAW", numcodes, 0);
+            mzLine(95, 8, 5, "PAUSA NAO DESFAZ");
+        } else {
+            mzLine(66, 8, 5, "ATIVE NO OPL ANTES");
+            mzLine(76, 8, 5, "HOOK DEVE SER VALIDO");
+        }
+    } else if (s->page == MZ_PAGE_CHEATS) {
+        for (i = 0; i < (int)s->live_count; i++) {
+            char label[MZ_LIVE_NAME + 4];
+            label[0] = (!MaizoLiveCount || !s->cheat_caps) ? '?' : (mzPendingLiveMask & (1u << i)) ? '+' :
+                                                                                                     '-';
+            label[1] = ' ';
+            mzCopy(label + 2, config->MaizoLiveCheats.name[i]);
+            mzLine(25 + i * 10, 11, (mzPendingLiveMask & (1u << i)) ? 4 : 5, label);
+        }
+        mzLine(25 + i * 10, 11, 4, "VOLTAR");
+    } else {
+        for (i = 0; i < count; i++)
+            mzLine(25 + i * 10, 11, i == 4 && !s->save_caps ? 5 : 4,
+                   i == 4 && !s->save_caps ? "SALVAR: N/D" : systemNames[i]);
+        if (s->confirm)
+            mzLine(96, 8, 5, "CONFIRME DE NOVO");
     }
     mzLine(114, 8, 3, "X OK  O VOLTAR START");
 }
@@ -369,21 +471,27 @@ static void mzRenderLine(u8 *dest, int y)
  * that the address belongs to the game's displayed framebuffer. */
 static int mzFrame(void)
 {
-    const u64 *r=GSMSourceGSRegs;
+    const u64 *r = GSMSourceGSRegs;
     mz_igr_frame_t f;
-    /* Both recording modes retain the original game's GS writes.
-     * No guessing or readback of potentially write-only GS registers. */
-    if(!mzIgrMonitorFrame(&f,r[0],r[7],r[9],r[8],r[10],
-                          r[2],mzGameHasGsm))
+    if (!mzGameHasGsm) {
+        unsigned en = r[0] & 3u, need = 5u; /* PMODE + SMODE2 */
+        if (en & 1u)
+            need |= (1u << 7) | (1u << 8);
+        if (en & 2u)
+            need |= (1u << 9) | (1u << 10);
+        if (!MaizoGsMonitorOnly || !en || (MaizoGsSeen & need) != need)
+            return 0;
+    }
+    if (!mzIgrResolveFrame(&f, r[0], r[7], r[9], r[8], r[10], r[2], mzGameHasGsm))
         return 0;
-    mzPsm=(int)f.psm;
-    mzBpp=(int)f.pixel_bytes;
-    mzBw=(int)f.fbw;
-    mzBp=f.fbbase;
-    mzSx=(int)f.sx;
-    mzSy=(int)f.sy;
-    mzX=(int)f.x;
-    mzY=(int)f.y;
+    mzPsm = (int)f.psm;
+    mzBpp = (int)f.pixel_bytes;
+    mzBw = (int)f.fbw;
+    mzBp = f.fbbase;
+    mzSx = (int)f.sx;
+    mzSy = (int)f.sy;
+    mzX = (int)f.x;
+    mzY = (int)f.y;
     return 1;
 }
 static int __attribute__((noinline)) mzCapturePath(u32 heldDmac)
@@ -757,6 +865,33 @@ static int __attribute__((noinline)) mzNativeApply(const maizo_igr_state_t *s)
         MaizoNativeMask = en;
     return 1;
 }
+static void mzApply(const maizo_igr_state_t *s, int hardware)
+{
+    u64 display1, display2;
+    if (!mzGameHasGsm)
+        return;
+    display1 = mzDisplayEdit(mzOriginalDisp[0], s);
+    display2 = mzDisplayEdit(mzOriginalDisp[1], s);
+    GSMDestGSRegs[8] = display1;
+    GSMDestGSRegs[10] = display2;
+    GSMFlags[17] = s->field_fix ? 4 : 0;
+    /* During boot only the GSM target shadow is changed; the normal
+     * SetGsCrt hook owns the first actual GS write. */
+    if (hardware) {
+        *(vu64 *)0x12000080 = display1;
+        *(vu64 *)0x120000a0 = display2;
+        asm volatile("sync.l");
+    }
+}
+static void mzDecodeGeometry(maizo_igr_state_t *s, u32 v)
+{
+    s->width = (int)(v & 63u) - 32;
+    s->height = (int)((v >> 6) & 63u) - 32;
+    s->x = (int)((v >> 12) & 63u) - 32;
+    s->y = (int)((v >> 18) & 63u) - 32;
+    s->field_fix = !!(v & (1u << 24));
+    s->legacy_geometry = (v & 0xe0000000u) == MZ_PROFILE_V2;
+}
 
 /* This function is called ONLY in the paused IGR thread after GSM's GS
  * breakpoint has been suspended. Every active state change is applied to the
@@ -769,82 +904,189 @@ static int __attribute__((noinline)) mzNativeApply(const maizo_igr_state_t *s)
  */
 static u64 mzOutputSource(int index, int fix)
 {
-    u64 target=GSMDestGSRegs[index],source=GSMSourceGSRegs[index];
+    u64 target = GSMDestGSRegs[index], source = GSMSourceGSRegs[index];
     return fix && target ? target : source;
+}
+
+/* The game must NATIVELY render progressive 480p into a full-height
+ * frame buffer while GSM produces NTSC 480i. A field-mode renderer
+ * cannot be converted to a 480p renderer by changing SMODE2 alone. */
+static int __attribute__((noinline)) mzFrame480iSourceOK(void)
+{
+    const u64 *r = GSMSourceGSRegs;
+    return mzGs480iBridgeCaps(
+        GSMSourceSetGsCrt[0], GSMSourceSetGsCrt[1],
+        GSMDestSetGsCrt[0], GSMDestSetGsCrt[1],
+        r[0], r[7], r[9], r[8], r[10]);
+}
+
+/* The GSM breakpoint is disabled while the IGR menu runs. Change only
+ * GS scanout mode and its GSM shadow; never touch per-game primitives,
+ * frame buffer layout, DISPLAY/DISPFB or GS timing mode (NTSC stays
+ * NTSC). Hook_SetGsCrt rolls back this opt-in on CRT mode changes. */
+static u64 mzNative480iTemplate(void)
+{
+    const u64 *r = GSMSourceGSRegs;
+    unsigned int en = r[0] & 3u;
+    u64 d = en & 1u ? r[8] : r[10];
+    if (!mzNativeCaps() || MaizoNativeMask || MaizoGsFilterMode)
+        return 0;
+    return mzGs480iNativeTemplate(GSMSourceSetGsCrt[0], GSMSourceSetGsCrt[1], r[2], d) ? d : 0;
+}
+static int mzFrame480iCaps(void)
+{
+    if (!mzGameHasGsm)
+        return MaizoGs480iArmed || mzNative480iTemplate() != 0;
+    return MaizoGs480iArmed ||
+           mzGs480iArmCaps(GSMSourceSetGsCrt[0], GSMSourceSetGsCrt[1],
+                           GSMDestSetGsCrt[0], GSMDestSetGsCrt[1]);
+}
+static int __attribute__((noinline)) mzFrame480iApply(int enabled)
+{
+    u64 value;
+    if (!mzGameHasGsm) {
+        if (enabled) {
+            if (MaizoGs480iArmed)
+                return 1;
+            value = mzNative480iTemplate();
+            if (!value)
+                return 0;
+            GSMDestSetGsCrt[0] = 1;
+            GSMDestSetGsCrt[1] = 2;
+            GSMDestSetGsCrt[2] = 1;
+            GSMDestGSRegs[8] = GSMDestGSRegs[10] = value;
+            GSMDestGSRegs[2] = GSMSourceGSRegs[2];
+            MaizoGs480iArmed = 1;
+        } else {
+            /* Do not expose 31 kHz while a CRT is receiving 15 kHz.
+             * Turn off progressive scan in the title first. */
+            if (MaizoGs480iMode)
+                return 0;
+            MaizoGs480iArmed = 0;
+        }
+        return 1;
+    }
+    if (enabled) {
+        if (!mzFrame480iCaps())
+            return 0;
+        if (MaizoGs480iMode)
+            return 1;
+        if (GSMSourceSetGsCrt[0] == 1 && GSMSourceSetGsCrt[1] == 2) {
+            MaizoGs480iArmed = 1;
+            return 1; /* native 480i: no changes to scanout */
+        }
+        if (!mzFrame480iSourceOK())
+            return 0;
+        MaizoGs480iArmed = 1;
+        MaizoGs480iOriginalSMODE2 = GSMDestGSRegs[2];
+        MaizoGs480iOriginalFix = (u32)GSMFlags[MAIZO_GSM_SMODE2_FIX_OFFSET];
+        value = mzGs480iFrameSMODE2(GSMDestGSRegs[2]);
+        GSMDestGSRegs[2] = value;
+        GSMFlags[MAIZO_GSM_SMODE2_FIX_OFFSET] = 1;
+        MaizoGs480iMode = 1;
+    } else {
+        MaizoGs480iArmed = 0;
+        if (!MaizoGs480iMode)
+            return 1;
+        /* Stop enforcing the scanout override before restoring. */
+        MaizoGs480iMode = 0;
+        GSMDestGSRegs[2] = MaizoGs480iOriginalSMODE2;
+        GSMFlags[MAIZO_GSM_SMODE2_FIX_OFFSET] = (u8)MaizoGs480iOriginalFix;
+        value = MaizoGs480iOriginalSMODE2;
+    }
+    *(vu64 *)0x12000020 = value; /* GS SMODE2: 480i FRAME when ON */
+    asm volatile("sync.l");
+    return 1;
 }
 static int mzFilterCapabilities(void)
 {
-    u64 pmode=mzOutputSource(0,GSMFlags[9]);
-    u64 smode=mzOutputSource(2,GSMFlags[10]);
-    u64 fb1=mzOutputSource(7,GSMFlags[15]);
-    u64 fb2=mzOutputSource(9,GSMFlags[15]);
-    u64 d1=mzOutputSource(8,GSMFlags[16]);
-    u64 d2=mzOutputSource(10,GSMFlags[16]);
-    if(!pmode || !smode)return 0;
-    return mzFilterCaps(pmode,smode,fb1,fb2,d1,d2);
+    u64 pmode = mzOutputSource(0, GSMFlags[9]);
+    u64 smode = mzOutputSource(2, GSMFlags[MAIZO_GSM_SMODE2_FIX_OFFSET]);
+    u64 fb1 = mzOutputSource(7, GSMFlags[15]);
+    u64 fb2 = mzOutputSource(9, GSMFlags[15]);
+    u64 d1 = mzOutputSource(8, GSMFlags[16]);
+    u64 d2 = mzOutputSource(10, GSMFlags[16]);
+    int caps;
+    if (!pmode || !smode)
+        return 0;
+    caps = mzFilterCaps(pmode, smode, fb1, fb2, d1, d2);
+    if (!mzGameHasGsm) {
+        int limit;
+        u64 fb = (pmode & 3) == 1 ? fb1 : fb2;
+        if (MaizoNativeMask || !mzNativeCaps())
+            return 0;
+        limit = mzNativeSmoothLimit(fb, (pmode & 3) == 1 ? d1 : d2);
+        if (limit < 0 || (int)(fb & 511u) > limit)
+            caps &= ~MZ_FILTER_SMOOTH;
+    }
+    return caps;
 }
-static int mzFilterApply(int mode)
+static int __attribute__((noinline)) mzFilterApply(int mode)
 {
-    u64 pmode=mzOutputSource(0,GSMFlags[9]);
-    u64 smode=mzOutputSource(2,GSMFlags[10]);
-    u64 fb1=mzOutputSource(7,GSMFlags[15]);
-    u64 fb2=mzOutputSource(9,GSMFlags[15]);
-    u64 d1=mzOutputSource(8,GSMFlags[16]);
-    u64 d2=mzOutputSource(10,GSMFlags[16]);
+    u64 pmode = mzOutputSource(0, GSMFlags[9]);
+    u64 smode = mzOutputSource(2, GSMFlags[MAIZO_GSM_SMODE2_FIX_OFFSET]);
+    u64 fb1 = mzOutputSource(7, GSMFlags[15]);
+    u64 fb2 = mzOutputSource(9, GSMFlags[15]);
+    u64 d1 = mzOutputSource(8, GSMFlags[16]);
+    u64 d2 = mzOutputSource(10, GSMFlags[16]);
     int primary, caps;
-    u64 fb,display,filteredPmode;
-    if(!pmode || !smode)return 0;
-    caps=mzFilterCaps(pmode,smode,fb1,fb2,d1,d2);
-    if(mode && !(caps&mode))return 0;
+    u64 fb, display, filteredPmode;
+    if (!pmode || !smode)
+        return 0;
+    caps = mzFilterCapabilities();
+    if (mode && !(caps & mode))
+        return 0;
 
     /* Turn off the assembler hook FIRST while returning to the game's
      * settings. Never leave two read circuits on different game frames. */
-    MaizoGsFilterMode=0;
+    MaizoGsFilterMode = 0;
     asm volatile("sync.l");
-    if(mode==MZ_FILTER_NATIVE){
-        *(vu64 *)0x12000070=fb1;
-        *(vu64 *)0x12000090=fb2;
-        *(vu64 *)0x12000080=d1;
-        *(vu64 *)0x120000a0=d2;
-        *(vu64 *)0x12000000=pmode;
+    if (mode == MZ_FILTER_NATIVE) {
+        *(vu64 *)0x12000070 = fb1;
+        *(vu64 *)0x12000090 = fb2;
+        *(vu64 *)0x12000080 = d1;
+        *(vu64 *)0x120000a0 = d2;
+        *(vu64 *)0x12000000 = pmode;
         asm volatile("sync.l");
         return 1;
     }
-    if(mode==MZ_FILTER_SMOOTH){
-        primary=(pmode&3)==1?1:2;
-    }else{
+    if (mode == MZ_FILTER_SMOOTH) {
+        primary = (pmode & 3) == 1 ? 1 : 2;
+    } else {
         /* The game already uses the two-read-circuit anti-flicker path.
          * Choose the unshifted read circuit, keeping the same image. */
-        primary=((fb1>>43)&2047)<((fb2>>43)&2047)?1:2;
+        primary = ((fb1 >> 43) & 2047) < ((fb2 >> 43) & 2047) ? 1 : 2;
     }
-    fb=primary==1?fb1:fb2;
-    display=primary==1?d1:d2;
-    filteredPmode=mzFilterPmode(pmode,mode,primary);
-    MaizoGsFilterSourceEN=(u32)GSMSourceGSRegs[0]&3;
-    MaizoGsFilterPrimary=primary;
-    MaizoGsFilterBaseFB=fb;
-    MaizoGsFilterBaseDisplay=display;
-    MaizoGsFilterPMODE=filteredPmode;
+    fb = primary == 1 ? fb1 : fb2;
+    display = primary == 1 ? d1 : d2;
+    filteredPmode = mzFilterPmode(pmode, mode, primary);
+    MaizoGsFilterSourceEN = (u32)GSMSourceGSRegs[0] & 3;
+    MaizoGsFilterPrimary = primary;
+    MaizoGsFilterBaseFB = fb;
+    MaizoGsFilterBaseDisplay = display;
+    MaizoGsFilterPMODE = filteredPmode;
 
-    if(mode==MZ_FILTER_SMOOTH){
-        if(primary==1){
-            *(vu64 *)0x12000070=fb;
-            *(vu64 *)0x12000090=mzFilterOffsetOneLine(fb);
-        }else{
-            *(vu64 *)0x12000070=mzFilterOffsetOneLine(fb);
-            *(vu64 *)0x12000090=fb;
+    if (mode == MZ_FILTER_SMOOTH) {
+        if (!mzGameHasGsm)
+            MaizoNativeSmoothMaxFBP = (u32)mzNativeSmoothLimit(fb, display);
+        if (primary == 1) {
+            *(vu64 *)0x12000070 = fb;
+            *(vu64 *)0x12000090 = mzFilterOffsetOneLine(fb);
+        } else {
+            *(vu64 *)0x12000070 = mzFilterOffsetOneLine(fb);
+            *(vu64 *)0x12000090 = fb;
         }
-        if(primary==1){
-            *(vu64 *)0x12000080=display;
-            *(vu64 *)0x120000a0=mzFilterShortDisplay(display);
-        }else{
-            *(vu64 *)0x12000080=mzFilterShortDisplay(display);
-            *(vu64 *)0x120000a0=display;
+        if (primary == 1) {
+            *(vu64 *)0x12000080 = display;
+            *(vu64 *)0x120000a0 = mzFilterShortDisplay(display);
+        } else {
+            *(vu64 *)0x12000080 = mzFilterShortDisplay(display);
+            *(vu64 *)0x120000a0 = display;
         }
     }
-    *(vu64 *)0x12000000=filteredPmode;
+    *(vu64 *)0x12000000 = filteredPmode;
     asm volatile("sync.l");
-    MaizoGsFilterMode=mode; /* Enable persistence AFTER both circuits match. */
+    MaizoGsFilterMode = mode; /* Enable persistence AFTER both circuits match. */
     asm volatile("sync.l");
     return 1;
 }
@@ -906,46 +1148,48 @@ __attribute__((noinline)) int maizoIGR_MenuRun(int (*buttons)(u16 *keys, u32 *fr
     int haveFrame = 0, armed = 0;
     int result = MAIZO_IGR_RESUME;
     int first;
-    if(!config->EnableMaizoIgrMenu)return MAIZO_IGR_UNAVAILABLE;
-    mzGameHasGsm=!!config->EnableGSMOp;
-    if(!mzStateReady){
-        maizoIgrStateInit(&mzState,config->GsmConfig.FIELD_fix);
-        mzOriginalDisp[0]=GSMDestGSRegs[8];
-        mzOriginalDisp[1]=GSMDestGSRegs[10];
-        mzStateReady=1;
+#ifdef MAIZO_IGR_RESTORE
+    int backup = 0, dirty = 0, retain = 0, full = 0;
+    if (mzReverseFault)
+        return MAIZO_IGR_UNAVAILABLE;
+#endif
+    if (!config->EnableMaizoIgrMenu)
+        return MAIZO_IGR_UNAVAILABLE;
+    mzGameHasGsm = !!config->EnableGSMOp;
+    if (!mzStateReady) {
+        maizoIgrStateInit(&mzState, config->GsmConfig.FIELD_fix);
+        mzOriginalDisp[0] = GSMDestGSRegs[8];
+        mzOriginalDisp[1] = GSMDestGSRegs[10];
+        mzStateReady = 1;
+        mzProfilePending = 1;
     }
-    if(!mzFrame())return MAIZO_IGR_UNAVAILABLE;
+    if (!mzFrame())
+        return MAIZO_IGR_UNAVAILABLE;
     /* The menu remains navigable without GSM. Unsafe video controls
      * stay clearly disabled, not silently mapped to GS writes. */
-    mzState.video_caps=(unsigned int)mzGameHasGsm;
-    mzState.filter_caps=mzGameHasGsm?mzFilterCapabilities():0;
-    /* A DRAW switch is only actionable if a verified pre-DMA game
-     * adapter registered support. Stock commercial games do not. */
-    mzState.draw_caps=mzGsRuntimeCaps();
-    mzState.draw_modes=mzGsRuntimeMode(MZ_DRAW_AA1) |
-        (mzGsRuntimeMode(MZ_DRAW_BILINEAR)<<2) |
-        (mzGsRuntimeMode(MZ_DRAW_DITHER)<<4);
-    mzState.draw_changed=0;
-    mzState.frame480i_caps=mzGameHasGsm?mzFrame480iCaps():0;
-    mzState.frame480i_mode=!!MaizoGs480iMode;
-    mzState.frame480i_changed=0;
-    if(!mzGameHasGsm){
-        mzState.width=mzState.height=mzState.x=mzState.y=0;
-        mzState.field_fix=0;
-        mzState.filter_mode=0;
-    }
-    if(mzState.filter_mode!=(int)MaizoGsFilterMode)
-        mzState.filter_mode=0; /* Another SetGsCrt cancelled the filter. */
-    ctrl=*MZ_D_CTRL;
-    mfifo=(ctrl>>2)&3;
-    if(!mzWait(MZ_D1_CHCR,CHCR_STR,0,mfifo==2) ||
-       !mzWait(MZ_D2_CHCR,CHCR_STR,0,mfifo==3) ||
-       (*MZ_VIF1_STAT & VIF_STALLED))return MAIZO_IGR_UNAVAILABLE;
-    oldBpc=mzBpcOff();
-    suspend=0;
-    if(mfifo==2){
-        suspend=*MZ_D_ENABLER;
-        *MZ_D_ENABLEW=suspend|0x10000;
+    mzState.video_caps = mzGameHasGsm ? MZ_VIDEO_GSM :
+                                        (mzNativeCaps() ? MZ_VIDEO_NATIVE : MZ_VIDEO_NONE);
+    mzState.filter_caps = mzFilterCapabilities();
+    mzState.draw_changed = 0;
+    mzState.effect_choice = 0;
+    mzState.filter_changed = 0;
+    mzState.cheat_caps = !!config->gCheatList && MaizoCheatHookActive && numcodes > 0;
+    mzState.cheat_paused = !!MaizoCheatPaused;
+    mzPendingLiveMask = MaizoLiveMask;
+    mzState.cheat_changed = 0;
+    mzState.live_count = mzState.cheat_caps && MaizoLiveCount ? MaizoLiveCount :
+                                                                (config->MaizoLiveCheats.count <= MZ_LIVE_GROUPS ? config->MaizoLiveCheats.count : 0);
+    mzState.live_choice = 0;
+    mzState.frame480i_caps = mzFrame480iCaps();
+    mzState.frame480i_mode = !!MaizoGs480iArmed;
+    mzState.frame480i_changed = 0;
+    if (!mzGameHasGsm) {
+        if (!MaizoNativeMask)
+            mzState.width = mzState.height = mzState.x = mzState.y = 0;
+        mzState.native_field_caps = MaizoGsMonitorOnly && !MaizoGs480iMode &&
+                                    (GSMSourceGSRegs[2] & 1u) && GSMSourceSetGsCrt[0] == 1 &&
+                                    (GSMSourceSetGsCrt[1] == 2 || GSMSourceSetGsCrt[1] == 3);
+        mzState.field_fix = mzState.native_field_caps && !!MaizoNativeFieldInvert;
     }
     mzState.save_caps = mzProfileIdOK(config->MaizoProfileID) && mzProfileExitOK(config->ExitPath);
     mzState.filter_mode = (int)MaizoGsFilterMode; /* Another SetGsCrt cancelled the filter. */
@@ -1025,50 +1269,164 @@ __attribute__((noinline)) int maizoIGR_MenuRun(int (*buttons)(u16 *keys, u32 *fr
         }
     }
 
-    mzState.page=MZ_PAGE_MAIN;mzState.selected=0;mzState.confirm=0;
-    first=mzDraw(p,&mzState);
-    if(!first){result=MAIZO_IGR_UNAVAILABLE;goto cleanup;}
-    prev=buttons();
-    for(;;){
-        int action;
-        now=buttons();
-        pressed=now&~prev;
-        prev=now;
-        if(!pressed)continue;
-        action=maizoIgrStep(&mzState,pressed);
-        if(mzState.changed && mzGameHasGsm){
-            mzApply(&mzState);
-            mzState.changed=0;
+#ifdef MAIZO_MAGE_SKY_EXPERIMENTAL
+    maizoSkyPrepare(); /* Only after visible menu and verified idle DMA. */
+#endif
+    /* A saved native scanout profile may have enabled a filter on the
+     * first menu open; represent it as AUTO unless an intent exists. */
+    if (!(mzGsShared->draw_intents & 0x3c00u) && MaizoGsFilterMode)
+        mzGsShared->draw_intents = mzIntentPut(mzGsShared->draw_intents,
+                                               MaizoGsFilterMode == 1 ? 5u : 6u, MZ_INTENT_AUTO);
+    mzDrawSync();
+    mzEffectsSync();
+    mzDisplayRequestSync();
+    for (;;) {
+        int action, oldPage = mzState.page, oldSelected = mzState.selected;
+#ifdef MAIZO_IGR_RESTORE
+        if (!full && !mzRestoreKeep()) {
+            result = MAIZO_IGR_UNAVAILABLE;
+            break;
         }
-        if(mzState.filter_changed && mzGameHasGsm){
-            int desired=mzState.filter_mode;
-            mzState.filter_changed=0;
-            if(!mzFilterApply(desired))
-                mzState.filter_mode=(int)MaizoGsFilterMode;
-            mzState.filter_caps=mzFilterCapabilities();
+#endif
+        yield();
+        if (!buttons(&now, &frame) || (haveFrame && frame == lastFrame && now == prev)) {
+            /* A dead pad stream must not strand the game in suspended
+             * state. A stationary but live controller keeps advancing
+             * its DMA frame counter and does not trigger this guard. */
+            if (++stale >= 240u) {
+                result = MAIZO_IGR_UNAVAILABLE;
+                break;
+            }
+            continue;
         }
-        if(mzState.frame480i_changed && mzGameHasGsm){
-            int desired=(int)mzState.frame480i_mode;
-            mzState.frame480i_changed=0;
-            if(!mzFrame480iApply(desired))
-                mzState.frame480i_mode=!!MaizoGs480iMode;
-            mzState.frame480i_caps=mzFrame480iCaps();
+        haveFrame = 1;
+        lastFrame = frame;
+        stale = 0;
+        if (!armed) {
+            /* Wait for START release, not merely a partially released
+             * chord. A fresh direction must not be consumed by arming. */
+            if (now & MZ_KEY_START) {
+                prev = now;
+                continue;
+            }
+            armed = 1;
+            prev = now & ~0xf0u;
         }
-        if(mzState.draw_changed){
-            unsigned int features=mzState.draw_changed;
-            if(features&MZ_DRAW_AA1)
-                mzGsRuntimeSetMode(MZ_DRAW_AA1,mzState.draw_modes&3u);
-            if(features&MZ_DRAW_BILINEAR)
-                mzGsRuntimeSetMode(MZ_DRAW_BILINEAR,(mzState.draw_modes>>2)&3u);
-            if(features&MZ_DRAW_DITHER)
-                mzGsRuntimeSetMode(MZ_DRAW_DITHER,(mzState.draw_modes>>4)&3u);
-            mzState.draw_changed=0;
-            mzState.draw_caps=mzGsRuntimeCaps();
+        pressed = mzPadMenuStep(now, &prev, &held);
+        if (!pressed)
+            continue;
+        /* Repeating the original six-button chord is always a
+         * non-destructive resume, even deep inside a submenu. */
+        if ((now & 0x0f09u) == 0x0f09u) {
+            result = MAIZO_IGR_RESUME;
+            break;
         }
-        if(action==MZ_ACTION_RESUME){result=MAIZO_IGR_RESUME;break;}
-        if(action==MZ_ACTION_EXIT){result=MAIZO_IGR_EXIT;break;}
-        if(action==MZ_ACTION_POWEROFF){result=MAIZO_IGR_POWEROFF;break;}
-        if(!mzDraw(p,&mzState)){result=MAIZO_IGR_UNAVAILABLE;break;}
+        {
+            int oldW = mzState.width, oldH = mzState.height;
+            int oldX = mzState.x, oldY = mzState.y, oldLegacy = mzState.legacy_geometry;
+            action = maizoIgrStep(&mzState, pressed | (now & 0x0800u));
+            if (mzState.changed) {
+                if (mzGameHasGsm)
+                    mzApply(&mzState, 1);
+                else if (!mzNativeApply(&mzState)) {
+                    mzState.width = oldW;
+                    mzState.height = oldH;
+                    mzState.x = oldX;
+                    mzState.y = oldY;
+                    mzState.legacy_geometry = oldLegacy;
+                }
+                mzState.changed = 0;
+                mzState.filter_caps = mzFilterCapabilities();
+            }
+        }
+        if (mzState.effect_choice) {
+            unsigned id = mzState.effect_choice - 1;
+            mzGsEffectRequest(id, mzIntentGet(mzState.effect_modes, id));
+            mzState.effect_choice = 0;
+            mzEffectsSync();
+        }
+        if (mzState.live_choice) {
+            if (MaizoLiveCount && mzState.cheat_caps && MaizoCheatHookActive) {
+                mzPendingLiveMask = mzLiveToggle(&config->MaizoLiveCheats, mzPendingLiveMask, mzState.live_choice - 1);
+                if (mzPendingLiveMask & (1u << (mzState.live_choice - 1)))
+                    mzState.cheat_paused = 0;
+            }
+            mzState.live_choice = 0;
+        }
+        /* UI changes are staged until a successful normal resume. */
+        if (mzState.cheat_changed)
+            mzState.cheat_changed = 0;
+        if (mzState.field_changed) {
+            if (mzState.native_field_caps)
+                MaizoNativeFieldInvert = !!mzState.field_fix;
+            mzState.field_changed = 0;
+        }
+        if (mzState.filter_changed) {
+            mzGsShared->draw_intents = (mzGsShared->draw_intents & ~0x3c00u) | (mzState.draw_modes & 0x3c00u);
+            mzState.filter_changed = 0;
+            mzDisplayRequestSync();
+        }
+        if (mzState.frame480i_changed) {
+            int desired = (int)mzState.frame480i_mode;
+            mzState.frame480i_changed = 0;
+            if (!mzFrame480iApply(desired))
+                mzState.frame480i_mode = !!MaizoGs480iArmed;
+            mzState.frame480i_caps = mzFrame480iCaps();
+        }
+        if (mzState.draw_changed) {
+            for (unsigned i = 0; i < 5; i++)
+                if (mzState.draw_changed & (1u << i))
+                    mzGsDrawRequest(i, mzIntentGet(mzState.draw_modes, i));
+            mzState.draw_changed = 0;
+            mzDrawSync();
+        }
+        if (action == MZ_ACTION_RESUME) {
+            result = MAIZO_IGR_RESUME;
+            break;
+        }
+        if (action == MZ_ACTION_SAVE_EXIT) {
+            u32 v = mzProfilePack(mzState.width, mzState.height, mzState.x, mzState.y,
+                                  mzState.field_fix, mzState.filter_mode, mzState.frame480i_mode, mzGameHasGsm);
+            if (!mzState.legacy_geometry)
+                v = mzProfileFine(v);
+            if (mzState.save_caps && mzProfileArg(mzProfileReturn, config->MaizoProfileID, v)) {
+                result = MAIZO_IGR_EXIT;
+                break;
+            }
+        }
+        if (action == MZ_ACTION_EXIT) {
+            result = MAIZO_IGR_EXIT;
+            break;
+        }
+        if (action == MZ_ACTION_POWEROFF) {
+            result = MAIZO_IGR_POWEROFF;
+            break;
+        }
+        /* A direction-only change needs only the two highlight bands.
+         * Keep the same transfer format and idle checks as full draw. */
+        if (oldPage == mzState.page && oldSelected != mzState.selected &&
+            (pressed & (MZ_KEY_UP | MZ_KEY_DOWN))) {
+            int y, ok = 1;
+            mzPage(&mzState);
+            for (y = 0; y < PH * mzSy; y++) {
+                int uy = y / mzSy, oldY = 25 + oldSelected * 10, newY = mzSelectedY;
+                if ((uy >= oldY - 2 && uy < oldY + 8) || (uy >= newY - 2 && uy < newY + 8) ||
+                    (oldPage == MZ_PAGE_SYSTEM && uy >= 96 && uy < 103)) {
+                    mzRenderLine((u8 *)(p + 28), y);
+                    if (!mzSendLine(p, y)) {
+                        ok = 0;
+                        break;
+                    }
+                }
+            }
+            if (!ok || !mzOverlayDrain()) {
+                result = MAIZO_IGR_UNAVAILABLE;
+                break;
+            }
+        } else if (!mzDraw(p, &mzState)) {
+            result = MAIZO_IGR_UNAVAILABLE;
+            break;
+        }
     }
 #ifndef MAIZO_IGR_RESTORE
     if (result == MAIZO_IGR_RESUME) {

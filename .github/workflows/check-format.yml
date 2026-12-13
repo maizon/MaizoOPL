@@ -3,8 +3,6 @@ name: CI-format-check
 
 on:
   push:
-    branches:
-      - release/v1.0.0-validation
     paths:
       - '**.h'
       - '**.c'

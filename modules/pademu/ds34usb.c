@@ -13,7 +13,8 @@
 #include "maizotwin.h"
 #include "maizohid.h"
 #include "maizohid_usb.h"
-#include "maizohid_latch.h"
+#include "maizo_input_decode.h"
+#include "maizox360_usb.h"
 #include "sys_utils.h"
 #include "padmacro.h"
 
@@ -89,11 +90,24 @@ static int twin_slots[2] = {-1, -1};
  * An IOP worker keeps one URB in flight per connected HID receiver and
  * publishes the latest completed snapshot; DS3/DS4 keep their established
  * synchronous path for compatibility. */
-#define HID_STREAM_POLL_US 2000
+#define HID_STREAM_POLL_US 1000
 static volatile u8 hid_stream_state[MAX_PADS]; /* 0=idle, 1=inflight, 2=complete */
 static volatile int hid_stream_result[MAX_PADS], hid_stream_bytes[MAX_PADS];
 static volatile unsigned int hid_stream_generation[MAX_PADS];
 static u16 hid_pending[MAX_PADS];
+static unsigned char maizoProfiles[MAIZO_PROFILE_SIZE];
+static int maizoProfilesLoaded;
+static int maizoIgrStreamSony;
+static int mzSonyStream(int type)
+{
+    return maizoIgrStreamSony && (type == DS3 || type == DS4);
+}
+void ds34usb_set_profiles(const unsigned char *profiles)
+{
+    mips_memcpy(maizoProfiles, profiles, MAIZO_PROFILE_SIZE);
+    maizoSanitizeProfiles(maizoProfiles);
+    maizoProfilesLoaded = 1;
+}
 static u8 hid_stream_buffers[MAX_PADS][MAX_BUFFER_SIZE] __attribute__((aligned(4)));
 static volatile int hid_stream_stop;
 static int hid_stream_thread_id = -1;
@@ -113,9 +127,7 @@ int usb_probe(int devId)
         return 0;
     }
 
-    if (device->idVendor == MAIZOX360_VID && device->idProduct == MAIZOX360_PID) {
-        if (!maizox360_find_input(devId, device))
-            return 0;
+    if (maizox360_find_input(devId, device)) {
         return 1;
     }
 
@@ -185,14 +197,10 @@ int usb_connect(int devId)
         }
     }
 
-    if (device->idVendor == MAIZOX360_VID && device->idProduct == MAIZOX360_PID) {
-        endpoint = maizox360_find_input(devId, device);
-        if (!endpoint) {
-            usb_release(pad);
-            return 1;
-        }
+    endpoint = maizox360_find_input(devId, device);
+    if (endpoint) {
         ds34pad[pad].type = MAIZOX360;
-        ds34pad[pad].hid_packet_size = 32;
+        ds34pad[pad].hid_packet_size = endpoint->wMaxPacketSizeLB;
         hid_endpoint = endpoint;
         epCount = 0;
     } else if (device->idVendor == MAIZOTWIN_VID && device->idProduct == MAIZOTWIN_PID) {
@@ -248,7 +256,7 @@ int usb_connect(int devId)
         epCount = 20; // ds4 v2 returns interface->bNumEndpoints as 0
     }
 
-    endpoint = (ds34pad[pad].type == MAIZOHID || ds34pad[pad].type == MAIZOX360) ?
+    endpoint = (ds34pad[pad].type == MAIZOHID || ds34pad[pad].type == MAIZOX360 || ds34pad[pad].type == MAIZO_KEYBOARD) ?
                    hid_endpoint :
                    (UsbEndpointDescriptor *)UsbGetDeviceStaticDescriptor(devId, NULL, USB_DT_ENDPOINT);
 
@@ -278,7 +286,7 @@ int usb_connect(int devId)
 
     /* HID gamepads may have only an interrupt-IN endpoint. */
     if (ds34pad[pad].interruptEndp < 0 ||
-        ((ds34pad[pad].type != MAIZOHID && ds34pad[pad].type != TWINHID && ds34pad[pad].type != MAIZOX360) &&
+        ((ds34pad[pad].type != MAIZOHID && ds34pad[pad].type != TWINHID && ds34pad[pad].type != MAIZOX360 && ds34pad[pad].type != MAIZO_KEYBOARD) &&
          ds34pad[pad].outEndp < 0)) {
         usb_release(pad);
         return 1;
@@ -318,6 +326,9 @@ static void usb_release(int pad)
     hid_stream_generation[pad]++;
     hid_stream_state[pad] = 0;
     hid_pending[pad] = 0;
+    ds34pad[pad].ds2.nButtonState = 0xffff;
+    mips_memset(&ds34pad[pad].data[2], 0x7f, 4);
+    mips_memset(&ds34pad[pad].data[6], 0, 12);
     CpuResumeIntr(oldstate);
     if (pad == twin_root) {
         int secondary = twin_slots[1];
@@ -382,6 +393,15 @@ static void usb_config_set(int result, int count, void *arg)
         return;
     }
     ds34pad[pad].status |= DS34USB_STATE_CONFIGURED;
+
+    if (ds34pad[pad].type == MAIZO_KEYBOARD) {
+        ret = UsbControlTransfer(ds34pad[pad].controlEndp, USB_DIR_OUT | USB_TYPE_CLASS | USB_RECIP_INTERFACE,
+                                 0x0b, 0, ds34pad[pad].hid_interface, 0, NULL,
+                                 maizo_keyboard_configured, (void *)pad);
+        (void)ret;
+        SignalSema(ds34pad[pad].sema);
+        return;
+    }
 
     if (ds34pad[pad].type == MAIZOX360) {
         ds34pad[pad].status |= DS34USB_STATE_RUNNING;
@@ -485,6 +505,13 @@ static void readReport(u8 *data, int bytes, int pad_idx)
 {
     ds34usb_device *pad = &ds34pad[pad_idx];
 
+    if (ds34pad[pad_idx].type == MAIZO_KEYBOARD) {
+        u16 oldButtons = ds34pad[pad_idx].ds2.nButtonState;
+        if (maizoDecodeKeyboard(&ds34pad[pad_idx].ds2, data, bytes, maizoProfiles)) {
+            hid_pending[pad_idx] |= maizohid_press_edges(oldButtons, ds34pad[pad_idx].ds2.nButtonState);
+        }
+        return;
+    }
     if (ds34pad[pad_idx].type == MAIZOX360) {
         u16 oldButtons = ds34pad[pad_idx].ds2.nButtonState;
         if (maizox360_decode(data, bytes, &ds34pad[pad_idx].ds2)) {
@@ -507,10 +534,11 @@ static void readReport(u8 *data, int bytes, int pad_idx)
     }
     if (pad->type == MAIZOHID) {
         u16 oldButtons = pad->ds2.nButtonState;
-        if (maizohid_decode(&pad->hid_layout, data, bytes, &pad->ds2))
+        if (maizohid_decode(&pad->hid_layout, data, bytes, &pad->ds2)) {
+            maizoRemapHid(&pad->ds2, maizoProfiles);
             hid_pending[pad_idx] |=
                 maizohid_press_edges(oldButtons, pad->ds2.nButtonState);
-        else
+        } else
             DPRINTF("MAIZOHID: ignored short / unrecognized input report\n");
         return;
     }
@@ -610,7 +638,7 @@ static int LEDRumble(u8 *led, u8 lrum, u8 rrum, int pad)
 {
     int ret = 0;
 
-    if (ds34pad[pad].type == MAIZOHID || ds34pad[pad].type == MAIZOX360)
+    if (ds34pad[pad].type == MAIZOHID || ds34pad[pad].type == MAIZOX360 || ds34pad[pad].type == MAIZO_KEYBOARD)
         return USB_RC_OK; /* No undocumented output/rumble commands. */
 
     PollSema(ds34pad[pad].cmd_sema);
@@ -689,7 +717,7 @@ static void hid_stream_thread(void *arg)
             if (!device->enabled || device->devId < 0 ||
                 device->interruptEndp < 0 ||
                 !(device->status & DS34USB_STATE_RUNNING) ||
-                (device->type != MAIZOHID && device->type != TWINHID) ||
+                (device->type != MAIZOHID && device->type != TWINHID && device->type != MAIZOX360 && device->type != MAIZO_KEYBOARD && !mzSonyStream(device->type)) ||
                 (device->type == TWINHID && pad != twin_root))
                 continue;
 
@@ -698,9 +726,14 @@ static void hid_stream_thread(void *arg)
                 /* Decode the completed report before submitting another one,
                  * so its input buffer is never overwritten concurrently. */
                 if (hid_stream_result[pad] == USB_RC_OK &&
-                    bytes > 0 && bytes <= MAX_BUFFER_SIZE) {
+                    bytes > 0 && bytes <= MAX_BUFFER_SIZE &&
+                    (device->type != DS3 || bytes >= (int)sizeof(struct ds3report) + 2) &&
+                    (device->type != DS4 || bytes >= (int)sizeof(struct ds4report))) {
                     CpuSuspendIntr(&oldstate);
+                    u16 oldButtons = device->ds2.nButtonState;
                     readReport(hid_stream_buffers[pad], bytes, pad);
+                    if (mzSonyStream(device->type))
+                        hid_pending[pad] |= maizohid_press_edges(oldButtons, device->ds2.nButtonState);
                     CpuResumeIntr(oldstate);
                 }
                 hid_stream_state[pad] = 0;
@@ -714,7 +747,7 @@ static void hid_stream_thread(void *arg)
             hid_stream_state[pad] = 1;
             ret = UsbInterruptTransfer(device->interruptEndp,
                                        hid_stream_buffers[pad],
-                                       device->hid_packet_size,
+                                       mzSonyStream(device->type) ? MAX_BUFFER_SIZE : device->hid_packet_size,
                                        hid_stream_callback, (void *)token);
             if (ret != USB_RC_OK)
                 hid_stream_state[pad] = 0;
@@ -747,7 +780,7 @@ void ds34usb_set_rumble(u8 lrum, u8 rrum, int port)
 {
     if (port < 0 || port >= MAX_PADS ||
         ds34pad[port].type == MAIZOHID || ds34pad[port].type == TWINHID ||
-        ds34pad[port].type == MAIZOX360)
+        ds34pad[port].type == MAIZOX360 || ds34pad[port].type == MAIZO_KEYBOARD)
         return; /* These receivers have no verified output protocol. */
     WaitSema(ds34pad[port].sema);
 
@@ -769,6 +802,20 @@ static void hid_copy_snapshot(void *dst, int size, int port)
     mips_memcpy(dst, &report, size);
 }
 
+/* Non-destructive copy, no URB or game latch consumption. */
+int ds34usb_igr_snapshot(int port, u16 *keys)
+{
+    int old, ok;
+    CpuSuspendIntr(&old);
+    ok = hid_stream_thread_id > 0 && ds34pad[port].enabled && (ds34pad[port].status & DS34USB_STATE_RUNNING) &&
+         (ds34pad[port].type == MAIZOHID || ds34pad[port].type == TWINHID ||
+          ds34pad[port].type == MAIZOX360 || ds34pad[port].type == MAIZO_KEYBOARD || mzSonyStream(ds34pad[port].type));
+    if (ok)
+        *keys = (u16)mzPadMenuAnalog((u16) ~(ds34pad[port].data[0] | ds34pad[port].data[1] << 8),
+                                     ds34pad[port].data[4], ds34pad[port].data[5]);
+    CpuResumeIntr(old);
+    return ok;
+}
 int ds34usb_get_data(u8 *dst, int size, int port)
 {
     int ret = 0;
@@ -786,7 +833,8 @@ int ds34usb_get_data(u8 *dst, int size, int port)
      * decoded by the background USB worker. */
     if (hid_stream_thread_id > 0 &&
         (ds34pad[port].type == MAIZOHID ||
-         ds34pad[port].type == TWINHID)) {
+         ds34pad[port].type == TWINHID ||
+         ds34pad[port].type == MAIZOX360 || ds34pad[port].type == MAIZO_KEYBOARD || mzSonyStream(ds34pad[port].type))) {
         int oldstate;
         if (!(ds34pad[port].status & DS34USB_STATE_RUNNING))
             return 0;
@@ -794,6 +842,16 @@ int ds34usb_get_data(u8 *dst, int size, int port)
         hid_copy_snapshot(dst, size, port);
         ret = ds34pad[port].analog_btn & 1;
         CpuResumeIntr(oldstate);
+        /* Keep the established output path, independent of the input
+         * URB. No additional input transfer from the SIO2 caller. */
+        if (mzSonyStream(ds34pad[port].type) && ds34pad[port].update_rum) {
+            WaitSema(ds34pad[port].sema);
+            cmdret = LEDRumble(ds34pad[port].oldled, ds34pad[port].lrum, ds34pad[port].rrum, port);
+            if (cmdret == USB_RC_OK)
+                TransferWait(ds34pad[port].cmd_sema);
+            ds34pad[port].update_rum = 0;
+            SignalSema(ds34pad[port].sema);
+        }
         return ret;
     }
 
@@ -809,7 +867,7 @@ int ds34usb_get_data(u8 *dst, int size, int port)
     ret = UsbInterruptTransfer(ds34pad[reader].interruptEndp, usb_buf,
                                (ds34pad[reader].type == MAIZOHID ||
                                 ds34pad[reader].type == TWINHID ||
-                                ds34pad[reader].type == MAIZOX360) ?
+                                ds34pad[reader].type == MAIZOX360 || ds34pad[reader].type == MAIZO_KEYBOARD) ?
                                    ds34pad[reader].hid_packet_size :
                                    MAX_BUFFER_SIZE,
                                usb_data_cb, (void *)reader);
@@ -828,7 +886,7 @@ int ds34usb_get_data(u8 *dst, int size, int port)
     ret = ds34pad[port].analog_btn & 1;
 
     if (ds34pad[port].update_rum) {
-        if (ds34pad[port].type != MAIZOHID && ds34pad[port].type != TWINHID && ds34pad[port].type != MAIZOX360) {
+        if (ds34pad[port].type != MAIZOHID && ds34pad[port].type != TWINHID && ds34pad[port].type != MAIZOX360 && ds34pad[port].type != MAIZO_KEYBOARD) {
             cmdret = LEDRumble(ds34pad[port].oldled, ds34pad[port].lrum, ds34pad[port].rrum, port);
             if (cmdret == USB_RC_OK)
                 TransferWait(ds34pad[port].cmd_sema);
@@ -871,7 +929,7 @@ int ds34usb_get_status(int port)
     if (port < 0 || port >= MAX_PADS || !ds34pad[port].enabled)
         return 0;
     if (ds34pad[port].type == MAIZOHID || ds34pad[port].type == TWINHID ||
-        ds34pad[port].type == MAIZOX360)
+        ds34pad[port].type == MAIZOX360 || ds34pad[port].type == MAIZO_KEYBOARD)
         return ds34pad[port].status; /* Cached, no USB wait in SIO2. */
 
     WaitSema(ds34pad[port].sema);

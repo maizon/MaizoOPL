@@ -8,6 +8,8 @@
 #include "include/pad.h"
 #include "include/ioman.h"
 #include "include/gui.h"
+#include "include/system.h"
+#include <string.h>
 #include <libpad.h>
 #include "include/maizo_menu_input.h"
 #include <timer.h>
@@ -50,13 +52,21 @@ static u32 time_since_last = 0;
 
 static unsigned short pad_count;
 #ifdef PADEMU
-/* Input safety: a new/untrusted HID or BT stream must publish one clean
- * neutral state before it is allowed to issue dashboard navigation. */
-static unsigned int maizoUsbArmed;
+/* USB input is accepted only from a validated driver snapshot.
+ * Bluetooth retains its neutral-report safety gate. */
+static unsigned int maizoUsbArmed, maizoUsbCentered;
 static unsigned int maizoUsbNotified, maizoBtNotified;
+static unsigned char maizoUsbType[2], maizoBtType[2];
+static unsigned char maizoUsbMissing[2], maizoBtMissing[2];
 static u8 maizoUsbCenters[4] = {127, 127, 127, 127};
 static unsigned int maizoBtArmed;
 static int maizoPhysicalRescueMode;
+static int maizoRescueHeld;
+static u32 maizoRescueStart;
+static u32 maizoUsbLastRetry;
+static int maizoUsbRetried;
+static u8 maizoUsbDeviceTypes[MAIZO_MENU_SLOTS];
+static u32 maizoUsbLastProbe;
 #endif
 static struct pad_data_t pad_data[MAX_PADS];
 
@@ -326,7 +336,110 @@ static int getKeyDelay(int id, int repeat)
 }
 
 #ifdef PADEMU
+/* Restore the original working OPL path: GET_STATUS + GET_DATA (18
+ * DS2 bytes) for each USB port, independent of native libpad handles.
+ * The compact protocol is metadata/diagnostics, never a prerequisite. */
+static int maizoReadUsbSnapshot(u8 snapshot[MAIZO_MENU_SNAPSHOT_SIZE],
+                                unsigned int *known, unsigned int *connected)
+{
+    int refresh = 0;
+    *known = *connected = 0;
+    memset(snapshot, 0, MAIZO_MENU_SNAPSHOT_SIZE);
+    snapshot[8] = MAIZO_MENU_MAGIC0;
+    snapshot[9] = MAIZO_MENU_MAGIC1;
+    snapshot[10] = MAIZO_MENU_VERSION;
+    for (int port = 0; port < MAIZO_MENU_SLOTS; port++) {
+        unsigned int bit = 1u << port;
+        u8 status = 0, report[18] = {0};
+        if (!ds34usb_get_status_checked(port, &status))
+            continue;
+        *known |= bit;
+        if (!(status & (DS34USB_STATE_CONNECTED | DS34USB_STATE_RUNNING))) {
+            maizoUsbDeviceTypes[port] = 0;
+            continue;
+        }
+        *connected |= bit;
+        if (!(maizoUsbNotified & bit))
+            refresh = 1;
+        if ((status & DS34USB_STATE_RUNNING) && ds34usb_get_data(port, report))
+            maizoMenuMergeFallback(snapshot, port, report);
+    }
+    /* Recover the original RPC binding even if neither port is available. */
+    if (!*known && (!maizoUsbRetried || curtime - maizoUsbLastRetry >= 1000)) {
+        maizoUsbRetried = 1;
+        maizoUsbLastRetry = curtime;
+        if (sysMenuUsbRecover()) {
+            unsigned char profiles[MAIZO_PROFILE_SIZE];
+            maizoLoadInputProfiles(profiles);
+            ds34usb_set_profiles(profiles);
+        }
+    }
+    if (refresh || curtime - maizoUsbLastProbe >= 250) {
+        u8 diag[MAIZO_MENU_SNAPSHOT_SIZE] = {0};
+        maizoUsbLastProbe = curtime;
+        if (ds34usb_get_menu_state(diag) && maizoMenuSnapshotOK(diag)) {
+            for (int port = 0; port < MAIZO_MENU_SLOTS; port++)
+                if (*connected & (1u << port))
+                    maizoUsbDeviceTypes[port] = maizoMenuPadType(diag, port);
+        }
+    }
+    for (int port = 0; port < MAIZO_MENU_SLOTS; port++) {
+        unsigned int bit = 1u << port;
+        snapshot[15] |= maizoUsbDeviceTypes[port] << (port * 4);
+        /* The new typed port command is a secondary route only. It cannot
+         * displace good legacy data or consume the main press latch. */
+        if (!(*known & bit) ||
+            ((*connected & bit) && !(maizoMenuPadValidMask(snapshot) & bit))) {
+            u8 reply[MAIZO_MENU_PORT_SIZE] = {0};
+            if (ds34usb_get_menu_port(port, reply) &&
+                maizoMenuMergePort(snapshot, port, reply)) {
+                *known |= bit;
+                if (maizoMenuPadType(snapshot, port))
+                    *connected |= bit;
+                else
+                    *connected &= ~bit;
+                maizoUsbDeviceTypes[port] = maizoMenuPadType(snapshot, port);
+            }
+        }
+    }
+    return *known != 0;
+}
+
 /* The untrusted USB/BT path never writes over physical libpad state. */
+static const char *maizoPadTypeName(unsigned int type, int bt)
+{
+    static const char *const names[] = {
+        "USB", "DualShock 3 USB", "DualShock 4 USB", "Guitarra USB",
+        "Guitarra USB", "USB HID", "Twin USB", "Xbox 360 USB", "Teclado USB"};
+    if (bt)
+        return type == 1 ? "DualShock 3 Bluetooth" : type == 2 ? "DualShock 4 Bluetooth" :
+                                                                 "Bluetooth";
+    return names[type < sizeof(names) / sizeof(names[0]) ? type : 0];
+}
+
+static void maizoNoticeSlot(int slot, unsigned int type, int connected, int bt)
+{
+    unsigned int bit = 1u << slot;
+    unsigned int *known = bt ? &maizoBtNotified : &maizoUsbNotified;
+    unsigned char *types = bt ? maizoBtType : maizoUsbType;
+    unsigned char *missing = bt ? maizoBtMissing : maizoUsbMissing;
+    if (connected) {
+        missing[slot] = 0;
+        if (!(*known & bit) || (type && types[slot] && type != types[slot])) {
+            guiNotifyController(maizoPadTypeName(type, bt), slot + 1);
+            *known |= bit;
+        }
+        if (type || !types[slot])
+            types[slot] = type;
+    } else if (*known & bit) {
+        if (++missing[slot] >= 15) {
+            guiNotifyControllerDisconnected(maizoPadTypeName(types[slot], bt), slot + 1);
+            *known &= ~bit;
+            types[slot] = missing[slot] = 0;
+        }
+    }
+}
+
 static int maizoReadRemotePads(void)
 {
     int rslt = 0;
@@ -337,32 +450,35 @@ static int maizoReadRemotePads(void)
      * locked all physical controllers out while scrolling DOWN forever. */
     {
         u8 snapshot[MAIZO_MENU_SNAPSHOT_SIZE];
-        if (ds34usb_get_menu_state(snapshot)) {
+        unsigned int known, connected;
+        if (maizoReadUsbSnapshot(snapshot, &known, &connected)) {
             unsigned int valid = maizoMenuPadValidMask(snapshot);
             u32 remote;
             unsigned int neutral = maizoMenuPadNeutralMask(snapshot);
             unsigned int fresh;
-            maizoUsbNotified &= valid;
             for (unsigned int slot = 0; slot < MAIZO_MENU_SLOTS; slot++) {
-                unsigned int bit = 1u << slot;
-                if ((valid & bit) && !(maizoUsbNotified & bit)) {
-                    static const char *const names[] = {
-                        "USB", "DualShock 3 USB", "DualShock 4 USB",
-                        "Guitarra USB", "Guitarra USB", "USB HID",
-                        "Twin USB", "Xbox 360 USB"};
-                    guiNotifyController(names[maizoMenuPadType(snapshot, slot)], slot + 1);
-                    maizoUsbNotified |= bit;
+                unsigned int type = maizoMenuPadType(snapshot, slot);
+                if (known & (1u << slot))
+                    maizoNoticeSlot(slot, type, (connected & (1u << slot)) != 0, 0);
+            }
+            for (int slot = 0; slot < MAIZO_MENU_SLOTS; ++slot) {
+                if (!(valid & (1u << slot))) {
+                    maizoUsbCenters[slot * 2] = 127;
+                    maizoUsbCenters[slot * 2 + 1] = 127;
                 }
             }
             maizoUsbArmed &= valid;
-            fresh = neutral & ~maizoUsbArmed;
+            maizoUsbCentered &= valid;
+            fresh = neutral & snapshot[12] & ~maizoUsbCentered;
             for (int slot = 0; slot < MAIZO_MENU_SLOTS; ++slot) {
                 if (fresh & (1u << slot)) {
                     maizoUsbCenters[slot * 2] = snapshot[slot * 4 + 2];
                     maizoUsbCenters[slot * 2 + 1] = snapshot[slot * 4 + 3];
                 }
             }
-            maizoUsbArmed |= neutral;
+            maizoUsbCentered |= fresh;
+            /* A validated decoded report is usable immediately. */
+            maizoUsbArmed |= valid;
             remote = maizoMenuPadMask(snapshot, gXSensitivity,
                                       gYSensitivity, maizoUsbArmed,
                                       maizoUsbCenters);
@@ -371,7 +487,10 @@ static int maizoReadRemotePads(void)
                 rslt = 1;
         } else {
             maizoUsbArmed = 0;
-            maizoUsbNotified = 0;
+            maizoUsbCentered = 0;
+            /* A transport outage does not prove a physical unplug. */
+            for (int slot = 0; slot < MAIZO_MENU_SLOTS * 2; slot++)
+                maizoUsbCenters[slot] = 127;
         }
     }
 
@@ -381,16 +500,7 @@ static int maizoReadRemotePads(void)
         unsigned int bit = 1u << i;
         if (ds34bt_get_status(i) & DS34BT_STATE_RUNNING) {
             u8 report[18];
-            if (!(maizoBtNotified & bit)) {
-                int type = ds34bt_get_pad_type(i);
-                const char *name = "Bluetooth";
-                if (type == 1)
-                    name = "DualShock 3 Bluetooth";
-                else if (type == 2)
-                    name = "DualShock 4 Bluetooth";
-                guiNotifyController(name, i + 1);
-                maizoBtNotified |= bit;
-            }
+            maizoNoticeSlot(i, (maizoBtNotified & bit) ? maizoBtType[i] : ds34bt_get_pad_type(i), 1, 1);
             if (ds34bt_get_data(i, report)) {
                 u16 buttons = report[0] | ((u16)report[1] << 8);
                 if (buttons == 0)
@@ -408,7 +518,7 @@ static int maizoReadRemotePads(void)
             }
         } else {
             maizoBtArmed &= ~bit;
-            maizoBtNotified &= ~bit;
+            maizoNoticeSlot(i, 0, 0, 1);
         }
     }
     return rslt;
@@ -443,15 +553,29 @@ int readPads()
     }
 
 #ifdef PADEMU
-    /* Emergency input bypass: on a REAL P1/P2 DualShock, L1+R1+START
-     * stops remote controllers from injecting menu input until reboot.
-     * It is checked BEFORE USB/BT are merged, so a corrupt USB report
-     * can never falsely trigger or prevent the rescue combo. */
+    /* Rescue is momentary: releasing the native chord always restores USB/BT. */
     if ((paddata & (PAD_L1 | PAD_R1 | PAD_START)) ==
-        (PAD_L1 | PAD_R1 | PAD_START))
-        maizoPhysicalRescueMode = 1;
+        (PAD_L1 | PAD_R1 | PAD_START)) {
+        if (!maizoRescueHeld) {
+            maizoRescueStart = curtime;
+            maizoRescueHeld = 1;
+        } else if (maizoRescueHeld == 1 && curtime - maizoRescueStart >= 1500) {
+            maizoPhysicalRescueMode = 1;
+            maizoRescueHeld = 2;
+        }
+    } else {
+        maizoRescueHeld = 0;
+        maizoPhysicalRescueMode = 0;
+    }
+    /* Always poll remote ports, even in native rescue. Suppress only their
+     * input in rescue mode, never their connection notifications. */
     if (!maizoPhysicalRescueMode)
         rslt |= maizoReadRemotePads();
+    else {
+        u32 native = paddata;
+        maizoReadRemotePads();
+        paddata = native;
+    }
 #endif
 
     for (i = 0; i < 16; ++i) {
@@ -605,9 +729,18 @@ int startPads()
     pad_count = 0;
 #ifdef PADEMU
     maizoUsbArmed = 0;
+    maizoUsbCentered = 0;
     maizoBtArmed = 0;
     maizoUsbNotified = 0;
     maizoBtNotified = 0;
+    maizoUsbRetried = 0;
+    memset(maizoUsbDeviceTypes, 0, sizeof(maizoUsbDeviceTypes));
+    maizoUsbLastProbe = 0;
+    maizoPhysicalRescueMode = maizoRescueHeld = 0;
+    memset(maizoUsbType, 0, sizeof(maizoUsbType));
+    memset(maizoUsbMissing, 0, sizeof(maizoUsbMissing));
+    memset(maizoBtType, 0, sizeof(maizoBtType));
+    memset(maizoBtMissing, 0, sizeof(maizoBtMissing));
 #endif
 
     int maxports = padGetPortMax();

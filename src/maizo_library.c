@@ -123,13 +123,13 @@ void maizoLibrarySortMode(maizo_library_t *library, int mode)
         maizo_entry_t *entry = &library->entries[read];
         size_t scan;
         int duplicate = 0;
-        /* Separate devices with the same disc ID are distinct installations.
-         * Deduplicate only repeated items from the same real source. */
+        /* A disc ID identifies metadata, not an installation. Preserve even
+         * same-ID entries from one source, unless it is the same list item. */
         for (scan = write; scan > 0; scan--) {
             maizo_entry_t *previous = &library->entries[scan - 1];
             if (compareIdentity(previous, entry) != 0)
                 break;
-            if (previous->owner == entry->owner) {
+            if (previous->owner == entry->owner && previous->item == entry->item && entry->item != NULL) {
                 previous->favorite |= entry->favorite;
                 duplicate = 1;
                 break;
@@ -224,31 +224,4 @@ maizo_entry_t *maizoLibrarySlot(maizo_library_t *library, int offset)
     if (position < 0 || (size_t)position >= library->view_count)
         return NULL;
     return &library->entries[library->view[position]];
-}
-
-/*
- * Keep the selected game centered, even at the first/last item. Wrap cover
- * neighbours without showing any game twice when a tab has fewer than five
- * entries. On even-sized tabs the opposite item is drawn on the right.
- * Ordinary maizoLibrarySlot() intentionally remains non-wrapping.
- */
-maizo_entry_t *maizoLibraryCarouselSlot(maizo_library_t *library, int offset)
-{
-    size_t distance, index;
-    if (!library || !library->view_count || offset < -2 || offset > 2)
-        return NULL;
-    if (!offset)
-        return maizoLibrarySlot(library, 0);
-
-    distance = (size_t)(offset < 0 ? -offset : offset);
-    if (offset < 0) {
-        if (distance > (library->view_count - 1) / 2)
-            return NULL;
-        index = (library->position + library->view_count - distance) % library->view_count;
-    } else {
-        if (distance > library->view_count / 2)
-            return NULL;
-        index = (library->position + distance) % library->view_count;
-    }
-    return &library->entries[library->view[index]];
 }

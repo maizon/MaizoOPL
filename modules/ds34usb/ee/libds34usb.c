@@ -14,6 +14,9 @@
 #define DS34USB_TWIN_DIAG   9
 #define DS34USB_USB_DIAG    10
 #define DS34USB_MENU_STATE  11
+#define DS34USB_PROFILES    12
+#define DS34USB_CAPTURE     13
+#define DS34USB_MENU_PORT   14
 #define DS34USB_BIND_RPC_ID 0x18E3878E
 
 static SifRpcClientData_t ds34usb __attribute__((aligned(64)));
@@ -102,18 +105,6 @@ int ds34usb_get_usb_diag(u8 info[16])
     return rpc_transaction(DS34USB_USB_DIAG, NULL, 0, info, 16, 0);
 }
 
-int ds34usb_get_device_diag(u8 index, u8 info[16])
-{
-    if (!ds34usb_inited || !info)
-        return 0;
-    rpcbuf[0] = index;
-    if (SifCallRpc(&ds34usb, DS34USB_DEVICE_DIAG, 0, rpcbuf, 1,
-                   rpcbuf, 16, NULL, NULL))
-        return 0;
-    memcpy(info, rpcbuf, 16);
-    return 1;
-}
-
 int ds34usb_get_twin_diag(u8 info[8])
 {
     return rpc_transaction(DS34USB_TWIN_DIAG, NULL, 0, info, 8, 0);
@@ -147,18 +138,6 @@ int ds34usb_get_status_checked(int port, u8 *status)
     u8 input = port;
     return status && port >= 0 && port < 2 &&
            rpc_transaction(DS34USB_GET_STATUS, &input, 1, status, 1, 1);
-}
-
-int ds34usb_get_menu_state(u8 out[16])
-{
-    if (!ds34usb_inited || !out)
-        return 0;
-
-    if (SifCallRpc(&ds34usb, DS34USB_MENU_STATE, 0, NULL, 0,
-                   rpcbuf, 16, NULL, NULL) != 0)
-        return 0;
-    memcpy(out, rpcbuf, 16);
-    return 1;
 }
 
 int ds34usb_get_status(int port)

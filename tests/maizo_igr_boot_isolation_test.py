@@ -4,15 +4,61 @@ Does not run a commercial game or claim hardware compatibility.
 from pathlib import Path
 import re
 
+_ws = re.compile(r"\s+")
+
+
+class Code(str):
+    """Source view whose containment, index and split ignore layout.
+
+    clang-format moves operators and commas around, so checking literal
+    substrings with fixed spacing makes these source contracts brittle.
+    This wrapper compares code without regard to whitespace while keeping
+    the original text for line-oriented checks.
+    """
+
+    def __contains__(self, needle):
+        return _ws.sub("", str(needle)) in _ws.sub("", self)
+
+    def index(self, needle, *args):
+        return _ws.sub("", self).index(_ws.sub("", str(needle)), *args)
+
+    def split(self, sep=None, maxsplit=-1):
+        if sep is None:
+            return [Code(part) for part in str(self).split(None, maxsplit)]
+        compact = _ws.sub("", self)
+        needle = _ws.sub("", str(sep))
+        positions = [i for i, ch in enumerate(self) if not ch.isspace()]
+        parts = []
+        start = 0
+        pos = 0
+        while maxsplit != 0:
+            found = compact.find(needle, pos)
+            if found < 0:
+                break
+            raw_start = positions[found]
+            raw_end = positions[found + len(needle) - 1] + 1
+            parts.append(Code(str(self)[start:raw_start]))
+            start = raw_end
+            pos = found + len(needle)
+            if maxsplit > 0:
+                maxsplit -= 1
+        parts.append(Code(str(self)[start:]))
+        return parts
+
+
+def compact(text):
+    return Code(_ws.sub("", text))
+
+
 root = Path(__file__).resolve().parents[1]
 def read(path):
-    return (root / path).read_text()
+    return Code((root / path).read_text())
 
 pad = read("ee_core/src/padhook.c")
 boot = read("ee_core/src/main.c")
-sky = re.sub(r"\s+", "", read("ee_core/src/maizo_mage_sky.c"))
-menu = re.sub(r"\s+", "", read("ee_core/src/maizo_igrmenu.c"))
-api = re.sub(r"\s+", "", read("ee_core/src/maizo_gsm_api.c"))
+sky = compact(read("ee_core/src/maizo_mage_sky.c"))
+menu = compact(read("ee_core/src/maizo_igrmenu.c"))
+api = compact(read("ee_core/src/maizo_gsm_api.c"))
 assert "#define MAIZO_IGR_POLL_PRIORITY 127" in pad
 assert "thread_param.initial_priority = 127;" in pad
 alarm = pad.split("static void IGR_Poll_Alarm(", 1)[1].split("#ifdef MAIZO_IGR_MENU", 1)[0]
@@ -29,7 +75,7 @@ prepare = sky.split("voidmaizoSkyPrepare(", 1)[1].split("intmaizoSkyAvailable(",
 assert "skyValid(p,0)" in prepare
 assert "mzSkyFogCodeOK(" in prepare
 assert "mzSkyReloadCodeOK(" in prepare
-assert ("maizoSkyPrepare();" in menu.split("intmaizoIGR_MenuRun(", 1)[1] or "if(mzProfilePending)" in menu.split("intmaizoIGR_MenuRun(", 1)[1])
+assert "maizoSkyPrepare();" in menu.split("intmaizoIGR_MenuRun(", 1)[1]
 assert "if(mzProfilePending)" in menu
 install = api.split("staticvoidInstall_GSHandler(", 1)[1].split("staticvoidRemove_GSHandler(", 1)[0]
 assert install.index("FlushCache(2);") < install.index("Enable_GSBreakpoint();")

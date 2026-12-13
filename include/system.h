@@ -13,9 +13,7 @@ void sysInitDev9(void);
 void sysShutdownDev9(void);
 void sysReset(int modload_mask);
 #ifdef PADEMU
-void sysBtRestorePairFromConfig(void);
-void sysBtCapturePairForGame(void);
-int sysBtGameHandoffReady(void);
+int sysMenuUsbRecover(void);
 #endif
 void sysExecExit(void);
 void sysPowerOff(void);

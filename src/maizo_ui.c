@@ -10,9 +10,6 @@
 #include "include/maizo_ui.h"
 #include "include/textures.h"
 #include <stdlib.h>
-#ifdef PADEMU
-#include <libds34bt.h>
-#endif
 
 typedef struct
 {
@@ -209,30 +206,75 @@ void maizoDrawIcon(int icon, int x, int y, int size, u64 color)
                    x + rmWideScale(lines[i].x2 * size / 24), y + lines[i].y2 * size / 24, color);
 }
 
-/* Exact 8x8 glyph rows from MaizoWii/source/font8x8.h (public domain).
- * Keeping only the five glyphs avoids inheriting an OPL theme font or a
- * dynamically loaded texture. This is the same 2x pixel wordmark as Wii. */
-static const u8 maizoWiiWordmark[5][8] = {
-    {0x63, 0x77, 0x7F, 0x7F, 0x6B, 0x63, 0x63, 0x00}, /* M */
-    {0x0C, 0x1E, 0x33, 0x33, 0x3F, 0x33, 0x33, 0x00}, /* A */
-    {0x1E, 0x0C, 0x0C, 0x0C, 0x0C, 0x0C, 0x1E, 0x00}, /* I */
-    {0x7F, 0x63, 0x31, 0x18, 0x4C, 0x66, 0x7F, 0x00}, /* Z */
-    {0x1C, 0x36, 0x63, 0x63, 0x63, 0x36, 0x1C, 0x00}, /* O */
-};
+/* The original MaizoWii logo PNG is not present in either repository.
+ * Keep this transparent text fallback until the approved asset is imported. */
+int maizoPromptStyle(void)
+{
+    int style = 0;
+    configGetInt(configGetByType(CONFIG_OPL), "maizo_prompt_style", &style);
+    return style >= 0 && style < 3 ? style : 0;
+}
+
+/* Position, not letter: choosing icons cannot modify the gameplay profile. */
+static int maizoFaceIndex(int iconId)
+{
+    switch (iconId) {
+        case CROSS_ICON:
+            return 0;
+        case CIRCLE_ICON:
+            return 1;
+        case SQUARE_ICON:
+            return 2;
+        case TRIANGLE_ICON:
+            return 3;
+        default:
+            return -1;
+    }
+}
+
+const char *maizoPromptName(int iconId, int style)
+{
+    static const char *const labels[3][4] = {
+        {"X", "O", "Quadrado", "Triângulo"},
+        {"A", "B", "X", "Y"},
+        {"B", "A", "Y", "X"}};
+    int index = maizoFaceIndex(iconId);
+    if (index < 0)
+        return "";
+    if (style < 0 || style > 2)
+        style = 0;
+    return labels[style][index];
+}
+
+GSTEXTURE *maizoPromptTexture(int iconId, int style)
+{
+    int index = maizoFaceIndex(iconId);
+    if (index >= 0 && style >= 0 && style < 3) {
+        GSTEXTURE *tex = thmGetTexture(MAIZO_PROMPT_PS_SOUTH + style * 4 + index);
+        if (tex && tex->Mem)
+            return tex;
+    }
+    return thmGetTexture(iconId);
+}
+
+void maizoDrawPrompt(int iconId, int style, int x, int y, int size)
+{
+    GSTEXTURE *tex = maizoPromptTexture(iconId, style);
+    if (tex && tex->Mem)
+        rmDrawPixmap(tex, x + rmWideScale(size) / 2, y + size / 2, ALIGN_CENTER, rmWideScale(size), size, SCALING_NONE, gDefaultCol);
+    else
+        fntRenderString(gTheme->fonts[0], x, y, ALIGN_NONE, size, size, maizoPromptName(iconId, style), MAIZO_TEXT);
+}
+
+void maizoDrawPromptHint(int iconId, int x, int y, const char *label)
+{
+    maizoDrawPrompt(iconId, maizoPromptStyle(), x, y, 23);
+    fntRenderString(gTheme->fonts[0], x + 29, y + 2, ALIGN_NONE, 150, 24, label, MAIZO_MUTED);
+}
 
 void maizoDrawBrand(void)
 {
-    /* Identical MaizoWii wordmark pixels, transparent background: no
-     * decorative plaque, opaque rectangle or coloured highlight. */
-    const u64 ink = GS_SETREG_RGBA(247, 248, 250, 0x80);
-    int letter, row, col;
-
-    for (letter = 0; letter < 5; letter++)
-        for (row = 0; row < 8; row++)
-            for (col = 0; col < 8; col++)
-                if (maizoWiiWordmark[letter][row] & (1u << col))
-                    rmDrawRect(25 + (letter * 8 + col) * 2,
-                               23 + row * 2, 2, 2, ink);
+    fntRenderString(gTheme->fonts[0], 32, 20, ALIGN_NONE, 112, 24, "MAIZO", MAIZO_TEXT);
 }
 
 void maizoDrawPanel(int x, int y, int width, int height, int focused)
@@ -258,19 +300,27 @@ void maizoDrawRow(int x, int y, int width, int icon, const char *label, int sele
 void maizoDrawSeparator(int x, int y, int width)
 {
     if (width > 0)
-        rmDrawRect(x, y, width, 1, MAIZO_DIVIDER);
+        rmDrawRect(x, y, width, 2, MAIZO_DIVIDER);
 }
 
 void maizoDrawHeader(int tab)
 {
-    static const char *page[] = {"TODOS", "PLAYSTATION 2", "PLAYSTATION 1", "APLICATIVOS",
-                                 "FAVORITOS", "CONFIGURACOES"};
-    int w, h;
+    static const char *const names[] = {
+        "TODOS", "PS2", "PS1", "APLICATIVOS", "FAVORITOS", "CONFIGURACOES"};
     if (tab < 0 || tab >= MAIZO_TAB_COUNT)
         return;
-    rmGetScreenExtents(&w, &h);
-    /* No navigation bar: the full wallpaper and ART stay visible. */
-    fntRenderString(gTheme->fonts[0], w - 28, 25, ALIGN_RIGHT, 186, 24,
-                    page[tab], MAIZO_TEXT);
+
+    /* Supreme header: only the MAIZO wordmark and current page, not tabs.
+     * L1/R1 still switch pages via the original input callbacks. */
     maizoDrawBrand();
+    {
+        int width, height;
+        rmGetScreenExtents(&width, &height);
+        fntRenderString(gTheme->fonts[0], width - 28, 20, ALIGN_RIGHT, 165, 26,
+                        names[tab], MAIZO_MUTED);
+        unsigned int connected = maizoMenuConnectedPads();
+        for (int slot = 0; slot < 4; slot++)
+            if (connected & (1u << slot))
+                maizoDrawIcon(slot < 2 ? MAIZO_ICON_PAD : MAIZO_ICON_BLUETOOTH, 160 + slot * 25, 23, 18, MAIZO_SUCCESS);
+    }
 }

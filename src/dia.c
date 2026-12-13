@@ -191,11 +191,9 @@ int diaShowKeyb(char *text, int maxLen, int hide_text, const char *title)
         if (thmGetGuiValue() == 0) {
             rmDrawRect(0, gTheme->usedHeight - 62,
                        screenWidth, 62, MAIZO_SURFACE);
-            fntRenderString(gTheme->fonts[0], 33,
-                            gTheme->usedHeight - 39, ALIGN_NONE,
-                            screenWidth - 65, 26,
-                            "SELECIONAR LETRA   |   START CONFIRMAR   |   VOLTAR",
-                            MAIZO_MUTED);
+            maizoDrawPromptHint(gSelectButton == KEY_CIRCLE ? CIRCLE_ICON : CROSS_ICON, 33, gTheme->usedHeight - 41, "Letra");
+            maizoDrawPromptHint(gSelectButton == KEY_CIRCLE ? CROSS_ICON : CIRCLE_ICON, 175, gTheme->usedHeight - 41, "Voltar");
+            fntRenderString(gTheme->fonts[0], 335, gTheme->usedHeight - 39, ALIGN_NONE, 270, 25, "START Confirmar", MAIZO_MUTED);
         } else
             guiDrawIconAndText(gSelectButton == KEY_CIRCLE ? CROSS_ICON : CIRCLE_ICON, _STR_CANCEL, gTheme->fonts[0], 500, 417, gTheme->selTextColor);
 
@@ -773,7 +771,7 @@ static int maizoDialogLayout(struct UIItem *ui, struct UIItem *cur,
             caption = diaGetLocalisedText(begin->label.text,
                                           begin->label.stringId);
         else if (begin->type == UI_OK)
-            caption = _l(_STR_OK);
+            caption = diaGetLocalisedText(begin->label.text, begin->label.stringId);
 
         if (selected)
             *focusY = y + scroll + 12;
@@ -802,7 +800,8 @@ static int maizoDialogLayout(struct UIItem *ui, struct UIItem *cur,
                         selected ? MAIZO_TEXT : MAIZO_MUTED);
 
         {
-            int n = 0, valueLeft = x + width * 57 / 100;
+            int n = 0, valueLeft = x + (firstLabel ? width * 57 / 100 :
+                                                     ((begin->type == UI_ENUM && controls == 1) ? 42 : width * 57 / 100));
             int valueWidth = x + width - 11 - valueLeft;
             for (p = begin; p < end; ++p) {
                 char numeric[24];
@@ -817,7 +816,7 @@ static int maizoDialogLayout(struct UIItem *ui, struct UIItem *cur,
                 hidden[0] = '\0';
                 switch (p->type) {
                     case UI_BOOL:
-                        value = p->intvalue.current ? "ON" : "OFF";
+                        value = p->intvalue.current ? _l(_STR_ON) : _l(_STR_OFF);
                         break;
                     case UI_ENUM:
                         if (p->intvalue.enumvalues)
@@ -866,6 +865,18 @@ static int maizoDialogLayout(struct UIItem *ui, struct UIItem *cur,
                     rmDrawRect(vx - 2, y + 7, segment - 5, 26,
                                MAIZO_CARD);
                 }
+                if (p->type == UI_INT && count == 1 && p->intvalue.min == 0 && p->intvalue.max == 100) {
+                    int bar = segment - 52;
+                    if (bar > 20) {
+                        rmDrawRect(vx, y + 17, bar, 5, MAIZO_DIVIDER);
+                        rmDrawRect(vx, y + 17, bar * p->intvalue.current / 100, 5, MAIZO_ACCENT);
+                        fntRenderString(gTheme->fonts[0], vx + segment - 6, y + 8, ALIGN_RIGHT, 44, 25, numeric, MAIZO_TEXT);
+                        value = NULL;
+                    }
+                }
+                if (p->type == UI_ENUM && count == 1 && value) {
+                    fntRenderString(gTheme->fonts[0], vx + segment - 6, y + 8, ALIGN_RIGHT, 16, 25, ">", MAIZO_BRIGHT);
+                }
                 if (p->type == UI_BOOL) {
                     rmDrawRect(vx + segment - 47, y + 10, 37, 19,
                                p->intvalue.current ?
@@ -877,7 +888,7 @@ static int maizoDialogLayout(struct UIItem *ui, struct UIItem *cur,
                 }
                 if (value)
                     fntRenderString(gTheme->fonts[0], vx, y + 8,
-                                    ALIGN_NONE, segment - 7, 25,
+                                    ALIGN_NONE, segment - (p->type == UI_ENUM ? 21 : 7), 25,
                                     value, p == cur ? MAIZO_BRIGHT : MAIZO_TEXT);
                 n++;
             }
@@ -923,6 +934,12 @@ void diaRenderUI(struct UIItem *ui, short inMenu, struct UIItem *cur, int haveFo
         rmDrawRect(0, 0, screenWidth, gTheme->usedHeight, MAIZO_BLACK);
         rmDrawRect(0, 70, screenWidth, 1, MAIZO_DIVIDER);
         maizoDrawBrand();
+        char headingPath[160];
+        const char *section = menuSettingsBreadcrumb();
+        if (section) {
+            snprintf(headingPath, sizeof(headingPath), "%s / %s", section, title);
+            title = headingPath;
+        }
         fntRenderString(gTheme->fonts[0], 35, 79, ALIGN_NONE,
                         screenWidth - 70, 30, title, MAIZO_TEXT);
         maizoDialogLayout(ui, cur, haveFocus, scroll, &focusY, 0);
@@ -940,13 +957,11 @@ void diaRenderUI(struct UIItem *ui, short inMenu, struct UIItem *cur, int haveFo
                    screenWidth, 65, MAIZO_SURFACE);
         rmDrawRect(0, gTheme->usedHeight - 65,
                    screenWidth, 1, MAIZO_DIVIDER);
-        fntRenderString(gTheme->fonts[0], 38,
-                        gTheme->usedHeight - 42, ALIGN_NONE,
-                        screenWidth - 65, 28,
-                        gSelectButton == KEY_CIRCLE ?
-                            "O SELECIONAR     X VOLTAR   |   MAIZO SUPREME" :
-                            "X SELECIONAR     O VOLTAR   |   MAIZO SUPREME",
-                        MAIZO_MUTED);
+        if (cur && cur->hintId >= 0)
+            fntRenderString(gTheme->fonts[0], 38, gTheme->usedHeight - 60, ALIGN_NONE,
+                            screenWidth - 70, 20, _l(cur->hintId), MAIZO_MUTED);
+        maizoDrawPromptHint(gSelectButton == KEY_CIRCLE ? CIRCLE_ICON : CROSS_ICON, 38, gTheme->usedHeight - 38, "Selecionar");
+        maizoDrawPromptHint(gSelectButton == KEY_CIRCLE ? CROSS_ICON : CIRCLE_ICON, 208, gTheme->usedHeight - 38, "Voltar");
     } else {
         diaLayout(ui, cur, haveFocus, 0, 0, &focusY);
     }

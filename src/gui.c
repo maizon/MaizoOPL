@@ -1,4 +1,5 @@
 #include "include/maizo_filemgr.h"
+/* MAIZO v1.0 release validation: keep UI sources on clang-format 12. */
 #include "include/cheatconfig.h"
 /*
  Copyright 2010, Volca
@@ -63,18 +64,30 @@ static clock_t popupTimer;
  * overwrite the first notification. No heap allocation or modal dialog. */
 #define MAIZO_PAD_TOASTS 8
 static char padToasts[MAIZO_PAD_TOASTS][80];
+static unsigned char padToastConnected[MAIZO_PAD_TOASTS];
 static unsigned int padToastHead, padToastCount;
 static clock_t padToastEnd;
 
-void guiNotifyController(const char *name, int slot)
+static void guiQueueControllerNotice(const char *name, int slot, int connected)
 {
     unsigned int index;
     if (padToastCount >= MAIZO_PAD_TOASTS)
         return;
     index = (padToastHead + padToastCount) % MAIZO_PAD_TOASTS;
     snprintf(padToasts[index], sizeof(padToasts[index]),
-             "Controle conectado - %s (P%d)", name, slot);
+             "Controle %s - %s (P%d)", connected ? "conectado" : "desconectado", name, slot);
+    padToastConnected[index] = connected;
     padToastCount++;
+}
+
+void guiNotifyController(const char *name, int slot)
+{
+    guiQueueControllerNotice(name, slot, 1);
+}
+
+void guiNotifyControllerDisconnected(const char *name, int slot)
+{
+    guiQueueControllerNotice(name, slot, 0);
 }
 
 void guiDrawControllerNotification(void)
@@ -96,8 +109,9 @@ void guiDrawControllerNotification(void)
     x = screenWidth - width - 24;
     y = 72;
     maizoDrawPanel(x, y, width, 42, 0);
-    rmDrawRect(x, y, 3, 42, MAIZO_ACCENT);
-    maizoDrawIcon(MAIZO_ICON_PAD, x + 10, y + 10, 22, MAIZO_ACCENT);
+    u64 accent = padToastConnected[padToastHead] ? MAIZO_SUCCESS : MAIZO_WARNING;
+    rmDrawRect(x, y, 3, 42, accent);
+    maizoDrawIcon(MAIZO_ICON_PAD, x + 10, y + 10, 22, accent);
     fntRenderString(gTheme->fonts[0], x + 40, y + 11, ALIGN_NONE,
                     width - 52, 26, padToasts[padToastHead], MAIZO_TEXT);
 }
@@ -261,8 +275,8 @@ void guiShowSupremeDiagnostics(void)
 #ifdef PADEMU
     snprintf(features, sizeof(features),
              maizoIsPhysicalRescueMode() ?
-                 "Entrada: seguranca L1+R1+START; somente controles PS2" :
-                 "PadEmu: incluido; emergencia PS2: L1+R1+START");
+                 "Resgate PS2; solte L1+R1+START para reativar USB/BT" :
+                 "PadEmu: ativo; emergencia PS2: segure L1+R1+START");
 #else
     snprintf(features, sizeof(features), "PadEmu: nao incluido nesta compilacao");
 #endif
@@ -887,51 +901,51 @@ static void guiConfigureSource(int source, const char *name)
 
 void guiShowStorageConfig(void)
 {
-    if (thmGetGuiValue() != 0) {
-        guiShowConfigWithFocus(CFG_BDMMODE);
-        return;
-    }
-    for (;;) {
-        int selected;
-        struct UIItem options[] = {
-            {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"MAIZO / ARMAZENAMENTO", -1}}},
-            {UI_BREAK},
-            {UI_BUTTON, 301, 1, 1, -1, 0, 0, {.label = {"Fontes e dispositivos OPL", -1}}},
-            {UI_BREAK},
-            {UI_BUTTON, 302, 1, 1, -1, 0, 0, {.label = {"Gerenciar arquivos USB / MC / SMB", -1}}},
-            {UI_BREAK},
-            {UI_BUTTON, 303, 1, 1, -1, 0, 0, {.label = {"SMB / configuracao existente", -1}}},
-            {UI_BREAK},
-            {UI_BUTTON, 304, 1, 1, -1, 0, 0, {.label = {"wLaunchELF / operacoes avancadas", -1}}},
-            {UI_BREAK},
-            {UI_TERMINATOR}};
-        selected = diaExecuteDialog(options, -1, 1, NULL);
-        if (selected == 0)
-            break;
-        if (selected == 301)
-            guiShowConfigWithFocus(CFG_BDMMODE);
-        else if (selected == 302 || selected == 304)
-            maizoFileManagerOpen();
-        else if (selected == 303) {
-            char status[248];
-            if (gNetworkStartup == 0 && gPCShareName[0]) {
-                if (gPCShareAddressIsNetBIOS)
-                    snprintf(status, sizeof(status),
-                             "SMB OPL ja conectado.\nServidor: %s:%d\nCompartilhamento: %s\nUsuario: %s\nNenhuma senha sera solicitada.",
-                             gPCShareNBAddress, gPCPort, gPCShareName,
-                             gPCUserName);
-                else
-                    snprintf(status, sizeof(status),
-                             "SMB OPL ja conectado.\nServidor: %d.%d.%d.%d:%d\nCompartilhamento: %s\nUsuario: %s\nNenhuma senha sera solicitada.",
-                             pc_ip[0], pc_ip[1], pc_ip[2], pc_ip[3],
-                             gPCPort, gPCShareName, gPCUserName);
-            } else {
-                snprintf(status, sizeof(status),
-                         "SMB ainda nao conectado. Configure a rede em MAIZO / Rede e inicie ETH Games. Os dados ja salvos no OPL serao reutilizados.");
-            }
-            guiMsgBox(status, 0, NULL);
+    static const char *const names[] = {"Todas", "USB", "Rede SMB", "MX4SIO", "HDD", "iLink", "Aplicativos", "PS1"};
+    const char *home[] = {"Todos", "PS2", "PS1", "Aplicativos", "Favoritos", NULL};
+    int result = -1;
+    do {
+        char labels[MAIZO_SOURCE_COUNT][64];
+        struct UIItem options[24] = {{0}};
+        int n = 0, initial = 0;
+        options[n++] = (struct UIItem) {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"FONTES DE JOGOS", -1}}};
+        options[n++].type = UI_SPLITTER;
+        for (int source = 1; source < MAIZO_SOURCE_COUNT; source++) {
+            int enabled = source == MAIZO_SOURCE_USB ? gBDMStartMode : source == MAIZO_SOURCE_MX4SIO ? gEnableMX4SIO :
+                                                                   source == MAIZO_SOURCE_ILINK      ? gEnableILK :
+                                                                   source == MAIZO_SOURCE_HDD        ? (gHDDStartMode || gEnableBdmHDD) :
+                                                                   source == MAIZO_SOURCE_SMB        ? gETHStartMode :
+                                                                   source == MAIZO_SOURCE_APP        ? gAPPStartMode :
+                                                                                                       gPS1StartMode;
+            snprintf(labels[source], sizeof(labels[source]), "%s - %s", names[source],
+                     !enabled ? "Desativado" : menuMaizoSourceAvailable(source) ? "Disponível" :
+                                                                                  "Aguardando");
+            options[n++] = (struct UIItem) {UI_BUTTON, 400 + source, 1, 1, -1, 0, 0, {.label = {labels[source], -1}}};
+            options[n++].type = UI_BREAK;
         }
-    }
+        options[n++] = (struct UIItem) {UI_BUTTON, 420, 1, 1, -1, 0, 0, {.label = {"Aba inicial", -1}}};
+        options[n++].type = UI_BREAK;
+        options[n++].type = UI_TERMINATOR;
+        result = diaExecuteDialog(options, result, 1, NULL);
+        if (result > 400 && result < 400 + MAIZO_SOURCE_COUNT)
+            guiConfigureSource(result - 400, names[result - 400]);
+        else if (result == 420) {
+            struct UIItem homeDialog[] = {
+                {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"ABA INICIAL", -1}}},
+                {UI_SPLITTER},
+                {UI_ENUM, 421, 1, 1, -1, 0, 0, {.intvalue = {0, 0, 0, 0, home}}},
+                {UI_BREAK},
+                {UI_OK, 0, 1, 1, -1, 0, 0, {.label = {NULL, _STR_OK}}},
+                {UI_TERMINATOR}};
+            configGetInt(configGetByType(CONFIG_OPL), "maizo_home_tab", &initial);
+            diaSetInt(homeDialog, 421, initial >= 0 && initial < 5 ? initial : 0);
+            if (diaExecuteDialog(homeDialog, -1, 1, NULL) == UIID_BTN_OK) {
+                diaGetInt(homeDialog, 421, &initial);
+                configSetInt(configGetByType(CONFIG_OPL), "maizo_home_tab", initial);
+                saveConfig(CONFIG_OPL, 0);
+            }
+        }
+    } while (result >= 401 && result <= 420);
 }
 
 void guiShowPS1Config(void)
@@ -1868,9 +1882,7 @@ static int cdirection(unsigned char a, unsigned char b)
 void guiDrawBGPlasma()
 {
     if (thmGetGuiValue() == 0) {
-        /* Flat graphite-grey Maizo background; no animated plasma. */
-        rmDrawRect(0, 0, screenWidth, screenHeight,
-                   GS_SETREG_RGBA(0x46, 0x4A, 0x4E, 0x80));
+        rmDrawRect(0, 0, screenWidth, screenHeight, GS_SETREG_RGBA(gTheme->bgColor[0], gTheme->bgColor[1], gTheme->bgColor[2], 0x80));
         return;
     }
 
@@ -3066,7 +3078,9 @@ int guiManageCheats(config_set_t *configSet)
     int terminate = 0;
     int cheatCount = 0;
     int selectedCheat = 0;
-    int visibleCheats = thmGetGuiValue() == 0 ? 7 : 10;
+    int visibleCheats = thmGetGuiValue() == 0 ? (gTheme->usedHeight - 222) / 33 : 10;
+    if (visibleCheats < 1)
+        visibleCheats = 1;
 
     while (cheatCount < MAX_CODES && strlen(gCheats[cheatCount].name) > 0)
         cheatCount++;
@@ -3094,8 +3108,7 @@ int guiManageCheats(config_set_t *configSet)
         }
 
         if (getKeyOn(gSelectButton) && cheatCount > 0) {
-            if (!cheatConfigIsMasterCode(gCheats[selectedCheat].name))
-                gCheats[selectedCheat].enabled = !gCheats[selectedCheat].enabled;
+            cheatToggleSelection(selectedCheat);
         }
 
         if (getKeyOn(KEY_START) && cheatSelectionFits())
@@ -3111,12 +3124,21 @@ int guiManageCheats(config_set_t *configSet)
         if (thmGetGuiValue() == 0) {
             rmDrawRect(0, 0, screenWidth, gTheme->usedHeight, MAIZO_BLACK);
             maizoDrawBrand();
-            maizoDrawPanel(29, 102, screenWidth - 58, 300, 0);
+            maizoDrawPanel(29, 102, screenWidth - 58, gTheme->usedHeight - 172, 0);
             maizoDrawIcon(MAIZO_ICON_CHEATS, 44, 112, 31, MAIZO_BRIGHT);
             fntRenderString(gTheme->fonts[0], 87, 119, ALIGN_NONE,
-                            screenWidth - 121, 29, _l(_STR_CHEAT_SELECTION),
+                            screenWidth - 121, 29, cheatDatabaseHeading()[0] ? cheatDatabaseHeading() : _l(_STR_CHEAT_SELECTION),
                             MAIZO_TEXT);
-            maizoDrawSeparator(47, 148, screenWidth - 94);
+            char status[128];
+            int enabled = 0;
+            for (int i = 0; i < cheatCount; i++)
+                if (gCheats[i].enabled && !cheatConfigIsMasterCode(gCheats[i].name))
+                    enabled++;
+            if (cheatSelectionFits())
+                snprintf(status, sizeof(status), "%d de %d ativadas | %.65s", enabled, cheatCount, cheatDatabaseSource());
+            else
+                snprintf(status, sizeof(status), "Limite de códigos atingido. Desative alguns para salvar.");
+            fntRenderString(gTheme->fonts[0], 47, 144, ALIGN_NONE, screenWidth - 94, 20, status, MAIZO_MUTED);
             if (cheatCount == 0)
                 fntRenderString(gTheme->fonts[0], 52, 211, ALIGN_NONE,
                                 screenWidth - 104, 33,
@@ -3142,7 +3164,9 @@ int guiManageCheats(config_set_t *configSet)
                            focused ? MAIZO_CARD : MAIZO_SURFACE);
                 if (focused)
                     rmDrawRect(45, y, 3, 31, MAIZO_ACCENT);
-                fntRenderString(gTheme->fonts[0], 60, y + 6,
+                if (cheatConfigIsMasterCode(gCheats[i].name))
+                    maizoDrawIcon(MAIZO_ICON_LOCK, 49, y + 8, 16, MAIZO_MUTED);
+                fntRenderString(gTheme->fonts[0], 70, y + 6,
                                 ALIGN_NONE, screenWidth - 205, 25,
                                 gCheats[i].name,
                                 focused ? MAIZO_TEXT : MAIZO_MUTED);
@@ -3151,7 +3175,8 @@ int guiManageCheats(config_set_t *configSet)
                                                 MAIZO_DIVIDER);
                 fntRenderString(gTheme->fonts[0], screenWidth - 104, y + 5,
                                 ALIGN_CENTER, 63, 22,
-                                gCheats[i].enabled ? "ON" : "OFF",
+                                cheatConfigIsMasterCode(gCheats[i].name) ? "AUTO" : gCheats[i].enabled ? "ON" :
+                                                                                                         "OFF",
                                 MAIZO_TEXT);
             } else {
                 int enabled = gCheats[i].enabled;
@@ -3177,13 +3202,21 @@ int guiManageCheats(config_set_t *configSet)
         }
 
         if (thmGetGuiValue() == 0) {
+            if (cheatCount > visibleCheats) {
+                int track = visibleCheats * 33;
+                int thumb = track * visibleCheats / cheatCount;
+                if (thumb < 12)
+                    thumb = 12;
+                rmDrawRect(screenWidth - 40, 162, 2, track, MAIZO_DIVIDER);
+                rmDrawRect(screenWidth - 40, 162 + offset * (track - thumb) / (cheatCount - visibleCheats), 2, thumb, MAIZO_ACCENT);
+            }
             rmDrawRect(0, gTheme->usedHeight - 60,
                        screenWidth, 60, MAIZO_SURFACE);
-            fntRenderString(gTheme->fonts[0], 34,
-                            gTheme->usedHeight - 38,
-                            ALIGN_NONE, screenWidth - 70, 25,
-                            "X/O ATIVAR   |   START SALVAR E VOLTAR",
-                            MAIZO_MUTED);
+            fntRenderString(gTheme->fonts[0], 32, gTheme->usedHeight - 58, ALIGN_NONE, 560, 18, "L1/R1: página | Master Code automático", MAIZO_MUTED);
+            maizoDrawPromptHint(gSelectButton == KEY_CIRCLE ? CIRCLE_ICON : CROSS_ICON, 32, gTheme->usedHeight - 39, "Alternar");
+            maizoDrawPromptHint(SQUARE_ICON, 158, gTheme->usedHeight - 39, "Limpar");
+            maizoDrawPromptHint(gSelectButton == KEY_CIRCLE ? CROSS_ICON : CIRCLE_ICON, 270, gTheme->usedHeight - 39, "Cancelar");
+            fntRenderString(gTheme->fonts[0], 424, gTheme->usedHeight - 36, ALIGN_NONE, 190, 25, "START Salvar", MAIZO_TEXT);
         } else {
             guiDrawIconAndText(gSelectButton == KEY_CIRCLE ?
                                    CIRCLE_ICON :
