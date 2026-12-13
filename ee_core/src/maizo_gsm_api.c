@@ -89,8 +89,8 @@ static int gsWantFullArm;
  * trap at the return loses exactly those writes. Keep the trap for a
  * short bounded window (poll ticks), disarming early once the core
  * scanout set is complete. Gameplay after disarm is trap-free. */
-#define MZ_TRAP_HOLD_FRAMES 30u
-#define MZ_TRAP_MIN_AGE     4u
+#define MZ_TRAP_HOLD_FRAMES 12u
+#define MZ_TRAP_MIN_AGE     2u
 static unsigned gsTrapHoldFrames, gsTrapAge;
 static unsigned int KSEG_backup[2]; // Copies of the original words at 0x80000100 and 0x80000104.
 

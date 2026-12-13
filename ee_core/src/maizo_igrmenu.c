@@ -1816,7 +1816,7 @@ int maizoIGR_LiveRun(int (*buttons)(u16 *, u32 *), int (*yield)(void))
         }
         if (progress)
             stalls = 0;
-        else if (++stalls >= 120u)
+        else if (++stalls >= 60u)
             break;
         if (!yield())
             break;
