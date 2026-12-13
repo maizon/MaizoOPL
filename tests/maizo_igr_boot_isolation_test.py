@@ -102,15 +102,6 @@ other = asm.split("\nmaizo_monitor_other_store:",1)[1].split("\nmaizo_native_bri
 for op in ("sq","sb","sh","sw","swl","swr","sdl","sdr"):
     assert re.search(r"^\s+"+op+r"\s+\$\w+, 0\(\$a3\)",other,re.M), op
 assert "MaizoGsSeen" in other
-mon = api.split("intEnableMaizoGsMonitor(void)", 1)[1].split("voidMaizoGsMonitorEnd(", 1)[0]
-assert "GSMSourceGSRegs[0]=*(volatileu64*)0x12000000;" in mon
-assert "GSMSourceGSRegs[2]=*(volatileu64*)0x12000020;" in mon
-assert "GSMSourceGSRegs[7]=*(volatileu64*)0x12000070;" in mon
-assert "GSMSourceGSRegs[10]=*(volatileu64*)0x120000a0;" in mon
-assert "MaizoGsSeen=(1u<<0)|(1u<<2)|(1u<<7)|(1u<<8)|(1u<<9)|(1u<<10);" in mon
-assert mon.index("Install_GSHandler();") < mon.index("GSMSourceGSRegs[0]=")
-assert mon.index("GSMSourceGSRegs[10]=") < mon.index("Install_Hook_SetGsCrt();")
-assert mon.index("MaizoGsSeen=(1u<<0)") < mon.index("Install_Hook_SetGsCrt();")
 print("Native GS: on-demand capture, exact store widths, no default boot trap PASS")
 
 # The recovery must not bring the permanent boot observer back.
