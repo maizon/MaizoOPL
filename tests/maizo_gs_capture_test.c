@@ -18,7 +18,7 @@ int main(void)
     assert(!mzGsCaptureReady(2, common | (1u << 10)));
     assert(!mzGsCaptureReady(3, common | (1u << 7) | (1u << 8)));
     assert(mzGsCaptureReady(3, common | (1u << 7) | (1u << 8) |
-                                      (1u << 9) | (1u << 10)));
+                                   (1u << 9) | (1u << 10)));
     puts("MAIZO transient GS capture requires complete enabled scanout state: PASS");
     return 0;
 }
