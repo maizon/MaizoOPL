@@ -46,6 +46,8 @@ jobs:
         run: |
           cc -std=c99 -Wall -Wextra -Werror tests/maizo_igr_live_guard_test.c -o /tmp/maizo-igr-live-guard
           /tmp/maizo-igr-live-guard
+          cc -std=c99 -Wall -Wextra -Werror tests/maizo_gs_capture_test.c -o /tmp/maizo-gs-capture
+          /tmp/maizo-gs-capture
 
       - name: Compile the single complete release ELF with guarded IGR
         env:

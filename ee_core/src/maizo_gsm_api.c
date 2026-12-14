@@ -17,6 +17,9 @@
 
 #include "gsm_api.h"
 #include "dve_reg.h"
+#ifdef MAIZO_IGR_MENU
+#include "maizo_gs_capture.h"
+#endif
 
 #define MAKE_J(func) (u32)((0x02 << 26) | (((u32)func) / 4)) // Jump (MIPS instruction)
 #define NOP          0x00000000                              // No Operation (MIPS instruction)
@@ -300,14 +303,7 @@ void mzGsHookAfterCrt(void)
 
 static int mzGsCoreSeenOK(void)
 {
-    unsigned en = (unsigned)GSMSourceGSRegs[0] & 3u, need = 5u;
-    if (!en)
-        return 0;
-    if (en & 1u)
-        need |= (1u << 8); /* DISPLAY1 */
-    if (en & 2u)
-        need |= (1u << 10); /* DISPLAY2 */
-    return (MaizoGsSeen & need) == need;
+    return mzGsCaptureReady(GSMSourceGSRegs[0], MaizoGsSeen);
 }
 
 /* Bounded trap lifetime, driven once per IGR poll tick. Disarms as
