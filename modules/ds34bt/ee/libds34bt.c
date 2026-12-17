@@ -20,6 +20,7 @@
 
 #define DS34BT_PAIR_GET    14
 #define DS34BT_PAD_TYPE    15
+#define DS34BT_PAIR_SET    16
 #define DS34BT_BIND_RPC_ID 0x18E3878F
 
 static SifRpcClientData_t ds34bt;
@@ -180,6 +181,16 @@ int ds34bt_get_pair_key(u8 *dst)
         return 0;
     memcpy(dst, rpcbuf, 23);
     return dst[0] != 0;
+}
+
+int ds34bt_set_pair_key(const u8 *src)
+{
+    if (!ds34bt_inited || !src || (src[0] != 2 && src[0] != 3))
+        return 0;
+    memcpy(rpcbuf, src, 23);
+    if (SifCallRpc(&ds34bt, DS34BT_PAIR_SET, 0, rpcbuf, 23, rpcbuf, 1, NULL, NULL))
+        return 0;
+    return rpcbuf[0] != 0;
 }
 
 int ds34bt_scan_start(void)

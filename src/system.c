@@ -35,6 +35,7 @@
 #include "include/pggsm.h"
 #include "include/cheatman.h"
 #include "include/xparam.h"
+#include "include/maizo_bt_pair.h"
 
 #ifdef PADEMU
 #include <libds34bt.h>
@@ -455,8 +456,15 @@ void sysReset(int modload_mask)
          * Register and bind before Bluetooth; the menu IRX defaults to both slots. */
         sysMenuUsbRecover();
         LOG("[DS34_BT]:\n");
-        if (sysLoadModuleBuffer(&ds34bt_irx, size_ds34bt_irx, 4, (char *)&ds3pads) == 0)
-            ds34bt_init();
+        if (sysLoadModuleBuffer(&ds34bt_irx, size_ds34bt_irx, 4, (char *)&ds3pads) == 0 &&
+            ds34bt_init()) {
+            char savedPair[MAIZO_BT_PAIR_HEX_SIZE];
+            unsigned char pair[MAIZO_BT_PAIR_SIZE];
+            if (configGetStrCopy(configGetByType(CONFIG_OPL), MAIZO_BT_PAIR_CONFIG_KEY,
+                                 savedPair, sizeof(savedPair)) &&
+                maizoBtPairDecode(savedPair, pair))
+                ds34bt_set_pair_key(pair);
+        }
     }
 #endif
 

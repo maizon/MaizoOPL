@@ -84,14 +84,18 @@ The PadEmu Bluetooth mode provides **Buscar / conectar controle Bluetooth**.
 Start HCI Inquiry, refresh the list of discovered addresses and names, select
 a device and initiate HCI Create Connection. The frontend supports legacy
 PIN 0000 and SSP Just Works on compatible dongles. The 8-device discovery list
-and learned keys are session-scoped. **No BLE or universal HID parser.**
-Menu keys are not yet passed to the separate in-game PadEmu IOP module; clone
-compatibility must be verified on real PS2 hardware. Microntek and original
-DS3/DS4 support are retained.
+is session-scoped. The chosen Bluetooth address and any learned link key are
+saved in the OPL configuration when the manager refreshes after a pairing
+change, then restored when the menu Bluetooth module starts. **No BLE or
+universal HID parser.**
+Microntek and original DS3/DS4 support are retained.
 
 Link keys acquired through SSP / legacy pairing are forwarded from the OPL menu
-through EECore into game-time PadEmu when launching a Bluetooth game, but are
-currently not persisted on disk. Re-pair after closing/restarting OPL.
+through EECore into game-time PadEmu when launching a Bluetooth game. Restoring
+the saved address and key allows a later connection attempt to reuse the
+pairing; the manager still requires discovery and a manual connect. Menu keys
+are not yet passed to the separate in-game PadEmu IOP module; clone compatibility
+must be verified on real PS2 hardware.
 
 Some DS4-compatible Classic HID clones using USB-style input report 0x01
 are decoded using the DS4 button layout. Arbitrary generic HID report layouts

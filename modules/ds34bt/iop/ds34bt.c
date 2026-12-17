@@ -1855,6 +1855,7 @@ static int rpc_buf[64] __attribute((aligned(16)));
 
 #define DS34BT_PAIR_GET    14
 #define DS34BT_PAD_TYPE    15
+#define DS34BT_PAIR_SET    16
 #define DS34BT_BIND_RPC_ID 0x18E3878F
 
 void rpc_thread(void *data)
@@ -1934,6 +1935,25 @@ void *rpc_sf(int cmd, void *data, int size)
                     mips_memcpy((u8 *)data + 7, maizo_key, 16);
             }
             break;
+        case DS34BT_PAIR_SET: {
+            u8 *pair = (u8 *)data;
+            u8 flags = pair[0];
+            int nonzero = 0, i;
+            for (i = 1; i < 7; i++)
+                nonzero |= pair[i];
+            pair[0] = 0;
+            if ((flags & 2) && nonzero) {
+                mips_memcpy(maizo_pair_target, pair + 1, 6);
+                maizo_pair_target_valid = 1;
+                maizo_key_valid = (flags & 1) != 0;
+                if (maizo_key_valid) {
+                    mips_memcpy(maizo_key_address, pair + 1, 6);
+                    mips_memcpy(maizo_key, pair + 7, 16);
+                }
+                pair[0] = 1;
+            }
+            break;
+        }
         default:
             break;
     }

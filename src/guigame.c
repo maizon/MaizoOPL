@@ -20,6 +20,7 @@
 #include "include/ds34common.h"
 #include "include/vmc_groups.h"
 #include "include/maizo_ui.h"
+#include "include/maizo_bt_pair.h"
 #include "include/renderman.h"
 #include "include/fntsys.h"
 #include "include/themes.h"
@@ -683,6 +684,25 @@ static char maizoBtLabels[8][72];
 static const char *maizoBtChoices[9];
 static int maizoBtCount, maizoBtState;
 
+static void maizoBtPersistPair(void)
+{
+    unsigned char pair[MAIZO_BT_PAIR_SIZE];
+    char encoded[MAIZO_BT_PAIR_HEX_SIZE], saved[MAIZO_BT_PAIR_HEX_SIZE];
+    config_set_t *cfg;
+
+    if (!ds34bt_get_pair_key(pair) || !maizoBtPairValid(pair))
+        return;
+    maizoBtPairEncode(pair, encoded);
+    cfg = configGetByType(CONFIG_OPL);
+    if (!cfg)
+        return;
+    if (configGetStrCopy(cfg, MAIZO_BT_PAIR_CONFIG_KEY, saved, sizeof(saved)) &&
+        strcmp(saved, encoded) == 0)
+        return;
+    if (configSetStr(cfg, MAIZO_BT_PAIR_CONFIG_KEY, encoded))
+        configWrite(cfg);
+}
+
 static void maizoBtRefresh(void)
 {
     u8 addr[6];
@@ -705,6 +725,7 @@ static void maizoBtRefresh(void)
     }
     maizoBtCount = count;
     maizoBtState = state;
+    maizoBtPersistPair();
     if (!count)
         maizoBtChoices[0] = "(nenhum dispositivo)";
     maizoBtChoices[count ? count : 1] = NULL;
