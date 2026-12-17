@@ -398,23 +398,31 @@ int sbReadList(base_game_info_t **list, const char *prefix, int *fsize, int *gam
     fd = openFile(path, O_RDONLY);
     if (fd >= 0) {
         USBExtreme_game_entry_t GameEntry;
+        int ul_entries;
 
         if (count < 0)
             count = 0;
         size = getFileSize(fd);
         *fsize = size;
-        count += size / sizeof(USBExtreme_game_entry_t);
+        ul_entries = size > 0 ? size / sizeof(USBExtreme_game_entry_t) : 0;
+        count += ul_entries;
 
         if (count > 0) {
             if ((*list = (base_game_info_t *)malloc(sizeof(base_game_info_t) * count)) != NULL) {
                 memset(*list, 0, sizeof(base_game_info_t) * count);
 
-                while (size > 0) {
-                    base_game_info_t *g = &(*list)[id++];
+                for (int entry = 0; entry < ul_entries && id < count; entry++) {
+                    base_game_info_t *g;
 
-                    // populate game entry in list even if entry corrupted
-                    read(fd, &GameEntry, sizeof(USBExtreme_game_entry_t));
-                    size -= sizeof(USBExtreme_game_entry_t);
+                    /* A truncated ul.cfg may end with a partial record. The
+                     * allocation only includes complete records, so never
+                     * advance the list index until a full record is read. */
+                    if (read(fd, &GameEntry, sizeof(USBExtreme_game_entry_t)) !=
+                        sizeof(USBExtreme_game_entry_t)) {
+                        count -= ul_entries - entry;
+                        break;
+                    }
+                    g = &(*list)[id++];
 
                     // to ensure no leaks happen, we copy manually and pad the strings
                     memcpy(g->name, GameEntry.name, UL_GAME_NAME_MAX);
