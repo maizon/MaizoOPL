@@ -31,6 +31,21 @@ Target: **Microntek USB Joystick VID 0079 / PID 0006, bcdDevice 0107**.
 5. Test digital input, diagonals, both joysticks, Start/Select, L3/R3, L/R
    buttons and disconnection. Some titles do not work with PadEmu's SIO2 hook.
 
+## Entrada no menu e entrada durante o jogo
+
+O menu e os jogos não recebem os controles pela mesma sessão de entrada. A
+interface consulta o serviço USB do OPL por RPC; durante o jogo, o PadEmu
+embutido no módulo de jogo converte os relatórios para o protocolo SIO2. Por
+isso, um controle funcionar no jogo não comprova que o serviço USB do menu
+tenha enumerado o mesmo dispositivo.
+
+Na interface, `GET_STATUS` e `GET_DATA` continuam sendo a rota principal. A
+rota tipada `MENU_PORT` também é consultada periodicamente para slots que o
+status legado relata como desconectados. Isso evita que uma resposta RPC
+válida, mas sem estado de conexão, impeça a leitura alternativa de detectar
+um relatório do dispositivo. É uma proteção contra divergência entre as duas
+leituras; a compatibilidade do controle ainda requer validação no console.
+
 ## Hardware validation still needed
 
 **This is a driver implementation, not a claim of full hardware compatibility.**

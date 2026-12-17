@@ -1432,7 +1432,9 @@ int sysCheckVMC(const char *prefix, const char *sep, char *name, int createSize,
 {
     int size = -1;
     char path[256];
-    snprintf(path, sizeof(path), "%sVMC%s%s.bin", prefix, sep, name);
+    if (snprintf(path, sizeof(path), "%sVMC%s%s.bin", prefix, sep, name) >=
+        (int)sizeof(path))
+        return -1;
 
     if (createSize == -1)
         unlink(path);
@@ -1447,7 +1449,8 @@ int sysCheckVMC(const char *prefix, const char *sep, char *name, int createSize,
                 read(fd, (void *)vmc_superblock, sizeof(vmc_superblock_t));
 
                 LOG("SYSTEM File size  : 0x%X\n", size);
-                LOG("SYSTEM Magic      : %s\n", vmc_superblock->magic);
+                LOG("SYSTEM Magic      : %.*s\n", (int)sizeof(vmc_superblock->magic),
+                    vmc_superblock->magic);
                 LOG("SYSTEM Card type  : %d\n", vmc_superblock->mc_type);
                 LOG("SYSTEM Flags      : 0x%X\n", (vmc_superblock->mc_flag & 0xFF) | 0x100);
                 LOG("SYSTEM Page_size  : 0x%X\n", vmc_superblock->page_size);

@@ -342,7 +342,7 @@ static int getKeyDelay(int id, int repeat)
 static int maizoReadUsbSnapshot(u8 snapshot[MAIZO_MENU_SNAPSHOT_SIZE],
                                 unsigned int *known, unsigned int *connected)
 {
-    int refresh = 0;
+    int refresh = 0, probeDue;
     *known = *connected = 0;
     memset(snapshot, 0, MAIZO_MENU_SNAPSHOT_SIZE);
     snapshot[8] = MAIZO_MENU_MAGIC0;
@@ -374,7 +374,8 @@ static int maizoReadUsbSnapshot(u8 snapshot[MAIZO_MENU_SNAPSHOT_SIZE],
             ds34usb_set_profiles(profiles);
         }
     }
-    if (refresh || curtime - maizoUsbLastProbe >= 250) {
+    probeDue = refresh || curtime - maizoUsbLastProbe >= 250;
+    if (probeDue) {
         u8 diag[MAIZO_MENU_SNAPSHOT_SIZE] = {0};
         maizoUsbLastProbe = curtime;
         if (ds34usb_get_menu_state(diag) && maizoMenuSnapshotOK(diag)) {
@@ -387,9 +388,13 @@ static int maizoReadUsbSnapshot(u8 snapshot[MAIZO_MENU_SNAPSHOT_SIZE],
         unsigned int bit = 1u << port;
         snapshot[15] |= maizoUsbDeviceTypes[port] << (port * 4);
         /* The new typed port command is a secondary route only. It cannot
-         * displace good legacy data or consume the main press latch. */
+         * displace good legacy data or consume the main press latch. A
+         * successful legacy status RPC reporting no device is still checked
+         * on the diagnostic cadence, so a stale status cannot hide a typed
+         * port report indefinitely. */
         if (!(*known & bit) ||
-            ((*connected & bit) && !(maizoMenuPadValidMask(snapshot) & bit))) {
+            ((*connected & bit) && !(maizoMenuPadValidMask(snapshot) & bit)) ||
+            (probeDue && !(*connected & bit))) {
             u8 reply[MAIZO_MENU_PORT_SIZE] = {0};
             if (ds34usb_get_menu_port(port, reply) &&
                 maizoMenuMergePort(snapshot, port, reply)) {

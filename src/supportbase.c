@@ -141,7 +141,8 @@ static int loadISOGameListCache(const char *path, struct game_cache_list *cache)
 
     freeISOGameListCache(cache);
 
-    sprintf(filename, "%s/games.bin", path);
+    if (snprintf(filename, sizeof(filename), "%s/games.bin", path) >= (int)sizeof(filename))
+        return ENAMETOOLONG;
     file = fopen(filename, "rb");
     if (file != NULL) {
         fseek(file, 0, SEEK_END);
@@ -153,6 +154,11 @@ static int loadISOGameListCache(const char *path, struct game_cache_list *cache)
             games = memalign(64, count * sizeof(base_game_info_t));
             if (games != NULL) {
                 if (fread(games, sizeof(base_game_info_t), count, file) == count) {
+                    for (int i = 0; i < count; i++) {
+                        games[i].name[ISO_GAME_NAME_MAX] = '\0';
+                        games[i].startup[GAME_STARTUP_MAX] = '\0';
+                        games[i].extension[ISO_GAME_EXTENSION_MAX] = '\0';
+                    }
                     LOG("loadISOGameListCache: %d games loaded.\n", count);
                     cache->count = count;
                     cache->games = games;
@@ -202,7 +208,7 @@ static int updateISOGameList(const char *path, const struct game_cache_list *cac
 
             for (i = 0; i < count; i++) {
                 for (j = 0; j < cache->count; j++) {
-                    if (strncmp(cache->games[i].name, game->gameinfo.name, ISO_GAME_NAME_MAX + 1) == 0 && strncmp(cache->games[i].extension, game->gameinfo.extension, ISO_GAME_EXTENSION_MAX + 1) == 0)
+                    if (strncmp(cache->games[j].name, game->gameinfo.name, ISO_GAME_NAME_MAX + 1) == 0 && strncmp(cache->games[j].extension, game->gameinfo.extension, ISO_GAME_EXTENSION_MAX + 1) == 0)
                         break;
                 }
 
@@ -220,7 +226,7 @@ static int updateISOGameList(const char *path, const struct game_cache_list *cac
                 modified = 1;
             }
         } else {
-            modified = 0;
+            modified = cache->count != 0;
         }
     } else {
         modified = ((head != NULL) && (count > 0)) ? 1 : 0;
@@ -231,7 +237,8 @@ static int updateISOGameList(const char *path, const struct game_cache_list *cac
     LOG("updateISOGameList: caching new game list.\n");
 
     result = 0;
-    sprintf(filename, "%s/games.bin", path);
+    if (snprintf(filename, sizeof(filename), "%s/games.bin", path) >= (int)sizeof(filename))
+        return ENAMETOOLONG;
     if ((head != NULL) && (count > 0)) {
         list = (base_game_info_t *)memalign(64, sizeof(base_game_info_t) * count);
 
@@ -296,17 +303,27 @@ static int scanForISO(char *path, char type, struct game_list_t **glist)
 
     if ((dir = opendir(path)) != NULL) {
         size_t base_path_len = strlen(path);
+        if (base_path_len + 1 >= sizeof(fullpath)) {
+            closedir(dir);
+            freeISOGameListCache(&cache);
+            return 0;
+        }
         strcpy(fullpath, path);
         fullpath[base_path_len] = '/';
+        fullpath[base_path_len + 1] = '\0';
 
         while ((dirent = readdir(dir)) != NULL) {
             int NameLen;
+            size_t file_name_len;
             int format = isValidIsoName(dirent->d_name, &NameLen);
 
             if (format <= 0 || NameLen > ISO_GAME_NAME_MAX)
                 continue; // Skip files that cannot be supported properly.
 
-            strcpy(fullpath + base_path_len + 1, dirent->d_name);
+            file_name_len = strlen(dirent->d_name);
+            if (base_path_len + 1 + file_name_len >= sizeof(fullpath))
+                continue;
+            memcpy(fullpath + base_path_len + 1, dirent->d_name, file_name_len + 1);
 
             struct game_list_t *next = malloc(sizeof(struct game_list_t));
             if (!next)
@@ -842,7 +859,9 @@ static void sbCreateFoldersFromList(const char *path, const char **folders)
     char fullpath[256];
 
     for (i = 0; folders[i] != NULL; i++) {
-        sprintf(fullpath, "%s%s", path, folders[i]);
+        if (snprintf(fullpath, sizeof(fullpath), "%s%s", path, folders[i]) >=
+            (int)sizeof(fullpath))
+            continue;
         mkdir(fullpath, 0777);
     }
 }
