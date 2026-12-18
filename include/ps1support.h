@@ -5,5 +5,6 @@
 
 /* PS1 VCD library built on OPL Daily Builds' ELM/POPStarter launch contract. */
 item_list_t *ps1GetObject(int initOnly);
+int ps1RuntimeStatus(char *output, int capacity);
 
 #endif

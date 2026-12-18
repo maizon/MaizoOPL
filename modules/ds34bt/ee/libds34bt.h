@@ -35,5 +35,6 @@ int ds34bt_get_features(u8 *info);
 int ds34bt_scan_start(void);
 int ds34bt_scan_get(int index, u8 *addr, char *name, int *state, int *count);
 int ds34bt_scan_connect(int index);
+int ds34bt_connect_address(const u8 *addr);
 int ds34bt_get_pair_key(u8 *dst);
 int ds34bt_set_pair_key(const u8 *src);

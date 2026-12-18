@@ -92,10 +92,10 @@ Microntek and original DS3/DS4 support are retained.
 
 Link keys acquired through SSP / legacy pairing are forwarded from the OPL menu
 through EECore into game-time PadEmu when launching a Bluetooth game. Restoring
-the saved address and key allows a later connection attempt to reuse the
-pairing; the manager still requires discovery and a manual connect. Menu keys
-are not yet passed to the separate in-game PadEmu IOP module; clone compatibility
-must be verified on real PS2 hardware.
+the saved address and key adds a paired-device row to the manager. Selecting it
+starts a direct HCI connection without requiring another inquiry; connection
+is still a manual action. Menu keys are not yet passed to the separate in-game
+PadEmu IOP module; clone compatibility must be verified on real PS2 hardware.
 
 Some DS4-compatible Classic HID clones using USB-style input report 0x01
 are decoded using the DS4 button layout. Arbitrary generic HID report layouts

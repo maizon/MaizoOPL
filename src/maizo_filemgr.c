@@ -7,6 +7,7 @@
 #include "include/opl.h"
 #include "include/maizo_filemgr.h"
 #include "include/maizo_ui.h"
+#include "include/lang.h"
 #include "include/textures.h"
 #include "include/ethsupport.h"
 #include "include/system.h"
@@ -977,14 +978,18 @@ static int fm_psu_import(const char *source, const char *directory)
         out = -1;
         if (closed < 0)
             goto finish;
-        fm_mc_result(mcSetFileInfo(port, 0, child + 4, &info, sceMcFileInfoCreate | sceMcFileInfoModify));
+        if (fm_mc_result(mcSetFileInfo(port, 0, child + 4, &info,
+                                       sceMcFileInfoCreate | sceMcFileInfoModify)) < 0)
+            goto finish;
         int pad = (1024 - (size & 1023)) & 1023;
         if (pad && fm_read_exact(in, 0, buffer, pad) < 0)
             goto finish;
     }
     if (fm_read(in, 0, buffer, 1) != 0)
         goto finish;
-    fm_mc_result(mcSetFileInfo(port, 0, target + 4, &dirInfo, sceMcFileInfoCreate | sceMcFileInfoModify));
+    if (fm_mc_result(mcSetFileInfo(port, 0, target + 4, &dirInfo,
+                                   sceMcFileInfoCreate | sceMcFileInfoModify)) < 0)
+        goto finish;
     result = 0;
 finish:
     if (out >= 0)
@@ -1010,27 +1015,27 @@ static void fm_options(void)
     struct UIItem options[] = {
         {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {"MAIZO / ARQUIVOS", -1}}},
         {UI_BREAK},
-        {UI_BUTTON, 201, have, have, -1, 0, 0, {.label = {"Copiar seleção", -1}}},
+        {UI_BUTTON, 201, have, have, -1, 0, 0, {.label = {_l(_STR_MAIZO_COPY_SELECTION), _STR_MAIZO_COPY_SELECTION}}},
         {UI_BREAK},
-        {UI_BUTTON, 202, fm.clipboardSet, fm.clipboardSet, -1, 0, 0, {.label = {"Colar nesta pasta", -1}}},
+        {UI_BUTTON, 202, fm.clipboardSet, fm.clipboardSet, -1, 0, 0, {.label = {_l(_STR_MAIZO_PASTE_FOLDER), _STR_MAIZO_PASTE_FOLDER}}},
         {UI_BREAK},
-        {UI_BUTTON, 203, have, have, -1, 0, 0, {.label = {"Mover / recortar", -1}}},
+        {UI_BUTTON, 203, have, have, -1, 0, 0, {.label = {_l(_STR_MAIZO_MOVE_CUT), _STR_MAIZO_MOVE_CUT}}},
         {UI_BREAK},
-        {UI_BUTTON, 204, have, have, -1, 0, 0, {.label = {"Renomear", -1}}},
+        {UI_BUTTON, 204, have, have, -1, 0, 0, {.label = {_l(_STR_RENAME), _STR_RENAME}}},
         {UI_BREAK},
-        {UI_BUTTON, 205, 1, 1, -1, 0, 0, {.label = {"Nova pasta", -1}}},
+        {UI_BUTTON, 205, 1, 1, -1, 0, 0, {.label = {_l(_STR_MAIZO_NEW_FOLDER), _STR_MAIZO_NEW_FOLDER}}},
         {UI_BREAK},
-        {UI_BUTTON, 206, have, have, -1, 0, 0, {.label = {"Excluir", -1}}},
+        {UI_BUTTON, 206, have, have, -1, 0, 0, {.label = {_l(_STR_MAIZO_DELETE), _STR_MAIZO_DELETE}}},
         {UI_BREAK},
-        {UI_BUTTON, 207, have, have, -1, 0, 0, {.label = {"Detalhes", -1}}},
+        {UI_BUTTON, 207, have, have, -1, 0, 0, {.label = {_l(_STR_MAIZO_DETAILS), _STR_MAIZO_DETAILS}}},
         {UI_BREAK},
-        {UI_BUTTON, 208, 1, 1, -1, 0, 0, {.label = {"Abrir wLaunchELF instalado", -1}}},
+        {UI_BUTTON, 208, 1, 1, -1, 0, 0, {.label = {_l(_STR_MAIZO_OPEN_WLAUNCHELF), _STR_MAIZO_OPEN_WLAUNCHELF}}},
         {UI_BREAK},
-        {UI_BUTTON, 209, 1, 1, -1, 0, 0, {.label = {"Atualizar arquivos", -1}}},
+        {UI_BUTTON, 209, 1, 1, -1, 0, 0, {.label = {_l(_STR_MAIZO_REFRESH_FILES), _STR_MAIZO_REFRESH_FILES}}},
         {UI_BREAK},
-        {UI_BUTTON, 210, exportPsu, exportPsu, -1, 0, 0, {.label = {"Exportar save PSU para outro painel", -1}}},
+        {UI_BUTTON, 210, exportPsu, exportPsu, -1, 0, 0, {.label = {_l(_STR_MAIZO_EXPORT_PSU), _STR_MAIZO_EXPORT_PSU}}},
         {UI_BREAK},
-        {UI_BUTTON, 211, importPsu, importPsu, -1, 0, 0, {.label = {"Importar PSU para outro painel", -1}}},
+        {UI_BUTTON, 211, importPsu, importPsu, -1, 0, 0, {.label = {_l(_STR_MAIZO_IMPORT_PSU), _STR_MAIZO_IMPORT_PSU}}},
         {UI_BREAK},
         {UI_TERMINATOR}};
     action = diaExecuteDialog(options, -1, 1, NULL);

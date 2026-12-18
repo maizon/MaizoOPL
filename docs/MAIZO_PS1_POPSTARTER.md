@@ -22,6 +22,12 @@ The external runtime is selected from the same mass unit as the VCD;
 the OPL Daily Builds ELF handoff synthesizes the
 `massN:POPS/XX.<basename>.ELF` argv[0] used by POPStarter.
 
+The PS1 settings page now has a runtime check for mass0..mass4, reports
+whether each `POPSTARTER.ELF` is a valid bounded ELF and whether its
+`POPS_IOX.PAK` is present, and links to the native file manager for copying
+user-supplied files. It never downloads, manufactures or redistributes these
+runtime files.
+
 The ZIP uploaded with the request **does not contain POPSTARTER.ELF**
 and **does not contain POPS_IOX.PAK**. It contains utility IRX modules and
 network configuration. The menu will give a specific error for missing

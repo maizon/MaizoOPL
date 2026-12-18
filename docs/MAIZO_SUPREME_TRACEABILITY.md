@@ -16,7 +16,8 @@ Esta matriz documenta a integração da camada Supreme com as rotinas reais do M
 | Áudio | ÁUDIO | `guiShowAudioConfig` | Configuração OPL original | Compilação; hardware pendente |
 | Controles PS2 | CONTROLES | `guiShowControllerConfig` | Preferências OPL originais | Compilação; hardware pendente |
 | USB HID | DIAGNÓSTICO > USB | `guiGameShowUsbDiagnostics` | IOP `ds34usb` e consulta RPC | Parser host; PS2 pendente |
-| Bluetooth | CONTROLES > Bluetooth | `guiGameShowBluetoothManager` | Pareamento original | Compilação; hardware pendente |
+| Bluetooth | CONTROLES > Bluetooth | `guiGameShowBluetoothManager` | MAC/chave persistidos; reconexão manual direta pelo MAC | Compilação; hardware pendente |
+| PS1 runtime | PS1 > Configuração | `ps1RuntimeStatus`, `maizoFileManagerOpen` | Verifica ELF MIPS limitado e POPS_IOX.PAK; cópia permanece manual | Compilação; runtime do usuário |
 | PadEmu global/por jogo | CONTROLES / jogo | `guiGameShowPadEmuConfig` | Configuração original e `#ifdef PADEMU` | Variantes CI |
 | PadMacro | Configurações do jogo | `guiGameShowPadMacroConfig` | Configuração original | Variantes CI |
 | Compatibilidade | Configurações do jogo | `guiGameShowCompatConfig` | Modos 1–6 originais, ID, DMA etc. | Compilação |
@@ -29,6 +30,7 @@ Esta matriz documenta a integração da camada Supreme com as rotinas reais do M
 | Atualizações de compatibilidade | REDE | `guiShowNetCompatUpdate` | Backend de atualização existente | Compilação |
 | Proteção parental | SISTEMA | `menuCheckParentalLock`, `guiShowParentalLockConfig` | Senha e regras OPL originais | Compilação |
 | Renomear/excluir | Menu do jogo/app | `menuRenameGame`, `menuDeleteGame` | Permissão de escrita e confirmação | Compilação |
+| Arquivos e PSU | ARMAZENAMENTO > Gerenciador | `maizoFileManagerOpen`, import/export PSU | Confirma exclusão, evita sobrescrita; PSU plano restaura datas via `mcSetFileInfo` | Compilação; hardware pendente |
 | Aplicativos ELF | APPS | `execCross/execCircle` e `appGetItemPath` | Caminhos originais | Compilação |
 | Diagnóstico de sistema | DIAGNÓSTICO | `guiShowSupremeDiagnostics` | Somente dados realmente presentes | Compilação |
 | Sobre e créditos | SISTEMA > Sobre | `guiShowAbout`, `diaAbout` | Créditos OPL preservados | Compilação |
@@ -40,7 +42,7 @@ Esta matriz documenta a integração da camada Supreme com as rotinas reais do M
 - **Aparência:** tokens de cor em `include/maizo_oled.h`, mantido tema clássico quando selecionável.
 - **Logo:** tipografia MAIZO transparente temporária. O PNG original aprovado em MaizoWii **não foi encontrado** e NÃO foi inventado como se fosse o mesmo asset.
 - **Fonte:** renderizador de fontes OPL preservado; fonte externa licenciada ainda não integrada.
-- **Idioma:** textos novos ainda precisam de integração abrangente ao mecanismo de localização, além dos textos originais preservados.
+- **Idioma:** os rótulos principais de PS1/POPStarter, ações de PSU/gerenciador e estados da Store usam IDs do mecanismo OPL; a interface Supreme ainda tem mensagens e notificações literais sem cobertura completa.
 
 ## Critérios ainda pendentes de validação real
 

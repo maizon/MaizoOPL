@@ -24,7 +24,8 @@ refused rather than silently destroying data.
   official wLaunchELF ELF from a known path (e.g. mass0:/APPS/wLaunchELF/
   BOOT.ELF). This project does **not** embed or copy wLaunchELF's code
   or claim identical features (e.g. partition management, FTP server,
-  text editor, PSU save backups).
+  or text editor). Native PSU import/export is implemented for flat memory
+  card saves; nested subfolders inside a PSU are rejected.
 * Moving across devices is conservatively a copy with the original
   preserved. Directory recursion is capped at 9 and directory listings
   are capped at 128 to keep PS2 memory use bounded.

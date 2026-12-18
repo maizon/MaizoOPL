@@ -12,6 +12,7 @@
  * sections and two small streaming chunks are retained in memory. */
 #define DB_ARCHIVE_LIMIT (512u * 1024u * 1024u)
 #define DB_SCAN_LIMIT    (256u * 1024u * 1024u)
+#define DB_MEMBER_LIMIT  16384u
 #define DB_CHUNK         8192
 
 static uint16_t u16le(const unsigned char *p)
@@ -22,6 +23,66 @@ static uint16_t u16le(const unsigned char *p)
 static uint32_t u32le(const unsigned char *p)
 {
     return u16le(p) | ((uint32_t)u16le(p + 2) << 16);
+}
+
+static int u64le32(const unsigned char *p, uint32_t *value)
+{
+    if (u32le(p + 4) != 0)
+        return 0;
+    *value = u32le(p);
+    return 1;
+}
+
+static int zip64Extra(maizo_zip_read read_at, void *ctx, uint32_t offset,
+                      unsigned int length, unsigned int needed,
+                      uint32_t *uncompressed, uint32_t *compressed,
+                      uint32_t *localOffset, uint32_t *disk)
+{
+    uint32_t end = offset + length;
+    int found = 0;
+    if (end < offset)
+        return 0;
+    while (offset < end) {
+        unsigned char field[4], value[8];
+        uint16_t id, fieldLength;
+        uint32_t cursor;
+        if (end - offset < sizeof(field) || !read_at(ctx, offset, field, sizeof(field)))
+            return 0;
+        id = u16le(field);
+        fieldLength = u16le(field + 2);
+        offset += sizeof(field);
+        if (fieldLength > end - offset)
+            return 0;
+        if (id != 1) {
+            offset += fieldLength;
+            continue;
+        }
+        if (found)
+            return 0;
+        found = 1;
+        cursor = offset;
+#define ZIP64_READ_U32(bit, target) \
+        do { \
+            if (needed & (bit)) { \
+                if ((uint32_t)fieldLength < cursor - offset + 8 || \
+                    !read_at(ctx, cursor, value, 8) || !u64le32(value, (target))) \
+                    return 0; \
+                cursor += 8; \
+            } \
+        } while (0)
+        ZIP64_READ_U32(1u, uncompressed);
+        ZIP64_READ_U32(2u, compressed);
+        ZIP64_READ_U32(4u, localOffset);
+#undef ZIP64_READ_U32
+        if (needed & 8u) {
+            unsigned char diskValue[4];
+            if ((uint32_t)fieldLength < cursor - offset + 4 ||
+                !read_at(ctx, cursor, diskValue, sizeof(diskValue)) || u32le(diskValue) != 0)
+                return 0;
+        }
+        offset += fieldLength;
+    }
+    return found;
 }
 
 /* Accept SLUS_123.45, SLUS-12345, SLUS12345, etc, but not partial IDs. */
@@ -351,15 +412,55 @@ int maizoCheatZipFind(maizo_zip_read read_at, void *ctx, uint32_t size, const ch
     }
     for (int i = (int)tailSize - 22; i >= 0; i--) {
         unsigned char *p = tail + i;
+        uint32_t eocd, length;
         if (u32le(p) != 0x06054b50 || (uint32_t)i + 22 + u16le(p + 20) != tailSize)
             continue;
-        if (u16le(p + 4) || u16le(p + 6) || u16le(p + 8) != u16le(p + 10))
+        if (u16le(p + 4) || u16le(p + 6))
             goto done;
+        eocd = size - tailSize + (uint32_t)i;
         members = u16le(p + 10);
         central = u32le(p + 16);
-        uint32_t length = u32le(p + 12), eocd = size - tailSize + i;
-        if (central > eocd || length > eocd - central || members == 65535)
-            goto done;
+        length = u32le(p + 12);
+        if (members == 0xffffu || central == 0xffffffffu || length == 0xffffffffu) {
+            unsigned char locator[20], record[56];
+            uint32_t zip64Offset, recordLength, entriesOnDisk, totalEntries;
+            uint32_t zip64Central, zip64Length;
+            if (eocd < sizeof(locator) + 12 ||
+                !read_at(ctx, eocd - sizeof(locator), locator, sizeof(locator)) ||
+                u32le(locator) != 0x07064b50 || u32le(locator + 4) != 0 ||
+                u32le(locator + 16) != 1 || !u64le32(locator + 8, &zip64Offset) ||
+                zip64Offset > eocd - sizeof(locator) - 12 ||
+                !read_at(ctx, zip64Offset, record, sizeof(record)) ||
+                u32le(record) != 0x06064b50 || !u64le32(record + 4, &recordLength) ||
+                recordLength < 44 || recordLength > eocd - sizeof(locator) - zip64Offset - 12 ||
+                u32le(record + 16) != 0 || u32le(record + 20) != 0 ||
+                !u64le32(record + 24, &entriesOnDisk) ||
+                !u64le32(record + 32, &totalEntries) || entriesOnDisk != totalEntries ||
+                !u64le32(record + 40, &zip64Length) ||
+                !u64le32(record + 48, &zip64Central))
+                goto done;
+            if (totalEntries > DB_MEMBER_LIMIT) {
+                result = MZDB_LIMIT;
+                goto done;
+            }
+            if ((members != 0xffffu && members != totalEntries) ||
+                (central != 0xffffffffu && central != zip64Central) ||
+                (length != 0xffffffffu && length != zip64Length))
+                goto done;
+            members = totalEntries;
+            central = zip64Central;
+            length = zip64Length;
+            if (central > zip64Offset || length > zip64Offset - central)
+                goto done;
+        } else {
+            if (u16le(p + 8) != members || members > DB_MEMBER_LIMIT) {
+                if (members > DB_MEMBER_LIMIT)
+                    result = MZDB_LIMIT;
+                goto done;
+            }
+            if (central > eocd || length > eocd - central)
+                goto done;
+        }
         centralStart = central;
         centralEnd = central + length;
         foundEnd = 1;
@@ -379,7 +480,9 @@ int maizoCheatZipFind(maizo_zip_read read_at, void *ctx, uint32_t size, const ch
             goto done;
         uint16_t flags = u16le(h + 8), method = u16le(h + 10);
         uint32_t compressed = u32le(h + 20), uncompressed = u32le(h + 24), offset = u32le(h + 42);
-        unsigned int n = u16le(h + 28), advance = n + u16le(h + 30) + u16le(h + 32);
+        uint16_t diskStart = u16le(h + 34), extraLength = u16le(h + 30);
+        unsigned int n = u16le(h + 28), advance = n + extraLength + u16le(h + 32);
+        unsigned int zip64Needed = 0;
         central += sizeof(h);
         if (advance > centralEnd - central || !n)
             goto done;
@@ -390,13 +493,27 @@ int maizoCheatZipFind(maizo_zip_read read_at, void *ctx, uint32_t size, const ch
         if (!read_at(ctx, central, name, n))
             goto done;
         name[n] = 0;
+        if (uncompressed == 0xffffffffu)
+            zip64Needed |= 1u;
+        if (compressed == 0xffffffffu)
+            zip64Needed |= 2u;
+        if (offset == 0xffffffffu)
+            zip64Needed |= 4u;
+        if (diskStart == 0xffffu)
+            zip64Needed |= 8u;
+        else if (diskStart != 0)
+            goto done;
+        if (zip64Needed && !zip64Extra(read_at, ctx, central + n, extraLength,
+                                       zip64Needed, &uncompressed, &compressed,
+                                       &offset, &diskStart))
+            goto done;
         central += advance;
         const char *ext = strrchr(name, '.');
         if (!ext || (strcasecmp(ext, ".txt") && strcasecmp(ext, ".cht")))
             continue;
         if (hasOtherSerial(name, s->serial) && !containsSerial(name, s->serial))
             continue;
-        if ((flags & 1) || (method != 0 && method != 8) || u16le(h + 34)) {
+        if ((flags & 1) || (method != 0 && method != 8) || diskStart) {
             result = MZDB_METHOD;
             goto done;
         }

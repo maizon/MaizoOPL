@@ -518,7 +518,7 @@ void guiGameShowDatabaseCheats(item_list_t *support, int id, config_set_t *cfg)
                     reason = "Código do jogo inválido.";
                     break;
                 default:
-                    reason = "Estrutura ZIP inválida (ZIP64/arquivo incompleto não suportado).";
+                    reason = "Estrutura ZIP/ZIP64 inválida, multidisco ou incompleta.";
                     break;
             }
             char message[256];
@@ -680,9 +680,11 @@ static int forceGlobalPadEmu;
 static int maizoPadEmuEditPort;
 static int maizoPadEmuMtap;
 static int maizoPadEmuVibration;
-static char maizoBtLabels[8][72];
-static const char *maizoBtChoices[9];
-static int maizoBtCount, maizoBtState;
+static unsigned char maizoBtAddresses[8][6];
+static char maizoBtLabels[9][72];
+static const char *maizoBtChoices[10];
+static unsigned char maizoBtPair[MAIZO_BT_PAIR_SIZE];
+static int maizoBtCount, maizoBtDiscoveredCount, maizoBtState, maizoBtPairIndex;
 
 static void maizoBtPersistPair(void)
 {
@@ -690,8 +692,10 @@ static void maizoBtPersistPair(void)
     char encoded[MAIZO_BT_PAIR_HEX_SIZE], saved[MAIZO_BT_PAIR_HEX_SIZE];
     config_set_t *cfg;
 
+    memset(maizoBtPair, 0, sizeof(maizoBtPair));
     if (!ds34bt_get_pair_key(pair) || !maizoBtPairValid(pair))
         return;
+    memcpy(maizoBtPair, pair, sizeof(maizoBtPair));
     maizoBtPairEncode(pair, encoded);
     cfg = configGetByType(CONFIG_OPL);
     if (!cfg)
@@ -717,6 +721,7 @@ static void maizoBtRefresh(void)
         }
         if (i >= count)
             break;
+        memcpy(maizoBtAddresses[i], addr, 6);
         snprintf(maizoBtLabels[i], sizeof(maizoBtLabels[i]),
                  "%02X:%02X:%02X:%02X:%02X:%02X  %s",
                  addr[0], addr[1], addr[2], addr[3], addr[4], addr[5],
@@ -724,13 +729,33 @@ static void maizoBtRefresh(void)
         maizoBtChoices[i] = maizoBtLabels[i];
     }
     maizoBtCount = count;
+    maizoBtDiscoveredCount = count;
     maizoBtState = state;
     maizoBtPersistPair();
+    maizoBtPairIndex = -1;
+    if (maizoBtPairValid(maizoBtPair)) {
+        int found = 0;
+        for (i = 0; i < count && i < 8; i++) {
+            if (!memcmp(maizoBtAddresses[i], maizoBtPair + 1, 6)) {
+                found = 1;
+                break;
+            }
+        }
+        if (!found && maizoBtCount < 9) {
+            maizoBtPairIndex = maizoBtCount;
+            snprintf(maizoBtLabels[maizoBtCount], sizeof(maizoBtLabels[maizoBtCount]),
+                     "Pareado: %02X:%02X:%02X:%02X:%02X:%02X",
+                     maizoBtPair[1], maizoBtPair[2], maizoBtPair[3],
+                     maizoBtPair[4], maizoBtPair[5], maizoBtPair[6]);
+            maizoBtChoices[maizoBtCount++] = maizoBtLabels[maizoBtPairIndex];
+        }
+    }
     if (!count)
-        maizoBtChoices[0] = "(nenhum dispositivo)";
-    maizoBtChoices[count ? count : 1] = NULL;
+        if (!maizoBtCount)
+            maizoBtChoices[0] = "(nenhum dispositivo)";
+    maizoBtChoices[maizoBtCount ? maizoBtCount : 1] = NULL;
     diaSetEnum(diaBTManager, PADCFG_BT_DEVICE, maizoBtChoices);
-    if (previous < 0 || previous >= count)
+    if (previous < 0 || previous >= maizoBtCount)
         previous = 0;
     diaSetInt(diaBTManager, PADCFG_BT_DEVICE, previous);
     if (ds34bt_get_status(0) & DS34BT_STATE_RUNNING) {
@@ -771,7 +796,12 @@ void guiGameShowBluetoothManager(void)
             maizoBtRefresh();
             if (maizoBtState == 1 || maizoBtState == 2)
                 diaSetLabel(diaBTManager, PADCFG_BT_STATUS, "Busca em andamento. Aguarde e atualize");
-            else if (maizoBtCount == 0)
+            else if (selected == maizoBtPairIndex && maizoBtPairValid(maizoBtPair)) {
+                if (ds34bt_connect_address(maizoBtPair + 1))
+                    diaSetLabel(diaBTManager, PADCFG_BT_STATUS, "Reconexao iniciada. Aguarde e atualize");
+                else
+                    diaSetLabel(diaBTManager, PADCFG_BT_STATUS, "Falha ao reconectar o controle pareado");
+            } else if (maizoBtDiscoveredCount == 0)
                 diaSetLabel(diaBTManager, PADCFG_BT_STATUS, "Nenhum controle encontrado. Tente Buscar");
             else if (maizoBtState != 3)
                 diaSetLabel(diaBTManager, PADCFG_BT_STATUS, "Busca falhou. Tente Buscar novamente");

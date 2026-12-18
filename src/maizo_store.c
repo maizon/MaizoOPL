@@ -1,8 +1,7 @@
 /*
  * MAIZO Store - Ethernet-only browser of vetted, pinned GitHub PS2 homebrews.
  * Uses the existing PS2IP stack; menu + downloads never touch in-game PadEmu.
- * Public relay speaks HTTP/1.1 identity with fixed Content-Length. A cleartext
- * relay is untrusted: install only if the ELF's SHA-256 equals our local pin.
+ * A relay is untrusted: install only if size and ELF SHA-256 match local pins.
  */
 #include "include/opl.h"
 #include "include/maizo_store.h"
@@ -20,6 +19,7 @@
 #include "include/gui.h"
 #include "include/pad.h"
 #include "include/ioman.h"
+#include "include/lang.h"
 #define NEWLIB_PORT_AWARE
 #include <fileXio_rpc.h>
 #include <netdb.h>
@@ -30,6 +30,17 @@
 #define STORE_RX         16384
 #define STORE_MAX_HEADER 4096
 #define STORE_MAX_APP    (12 * 1024 * 1024)
+#define STORE_MAX_CHUNK_LINE 32
+#define STORE_MAX_HTTP_LINE 256
+#define STORE_MAX_TRAILERS 1024
+typedef struct
+{
+    maizo_store_tls_t *tls;
+    unsigned int remaining, received;
+    int chunked, finished, needChunkCRLF;
+    unsigned int buffered, bufferPos;
+    unsigned char buffer[512];
+} store_http_t;
 typedef struct
 {
     const char *id, *title, *category, *summary, *hash;
@@ -107,25 +118,187 @@ static void storeSetServer(void)
 
 /* HTTPS 1.2 from the PS2; external host is public GitHub raw/CDN.
  * The final ELF must match the SHA-256 shipped inside this binary. */
-static maizo_store_tls_t *storeHttpOpen(const char *uri, int *contentLength)
+static int storeHttpRawRead(store_http_t *http, void *output, int capacity)
+{
+    unsigned char *dst = (unsigned char *)output;
+    unsigned int available, copy;
+    if (!http || !http->tls || !output || capacity <= 0)
+        return -1;
+    if (http->bufferPos == http->buffered) {
+        int got = maizoStoreTlsRead(http->tls, http->buffer, sizeof(http->buffer));
+        if (got <= 0)
+            return got;
+        http->buffered = (unsigned int)got;
+        http->bufferPos = 0;
+    }
+    available = http->buffered - http->bufferPos;
+    copy = (unsigned int)capacity < available ? (unsigned int)capacity : available;
+    memcpy(dst, http->buffer + http->bufferPos, copy);
+    http->bufferPos += copy;
+    return (int)copy;
+}
+
+static int storeHttpRawExact(store_http_t *http, void *output, int length)
+{
+    int offset = 0;
+    while (offset < length) {
+        int got = storeHttpRawRead(http, (unsigned char *)output + offset, length - offset);
+        if (got <= 0)
+            return 0;
+        offset += got;
+    }
+    return 1;
+}
+
+static int storeWriteExact(int fd, const void *data, int length)
+{
+    const unsigned char *bytes = (const unsigned char *)data;
+    int offset = 0;
+    while (offset < length) {
+        int written = fileXioWrite(fd, bytes + offset, length - offset);
+        if (written <= 0 || written > length - offset)
+            return 0;
+        offset += written;
+    }
+    return 1;
+}
+
+static int storeHttpReadLine(store_http_t *http, char *line, int capacity)
+{
+    int used = 0;
+    while (used < capacity - 1) {
+        char c;
+        if (storeHttpRawRead(http, &c, 1) != 1)
+            return 0;
+        if (c == '\n') {
+            if (!used || line[used - 1] != '\r')
+                return 0;
+            line[used - 1] = '\0';
+            return 1;
+        }
+        if ((unsigned char)c < 0x20 && c != '\t' && c != '\r')
+            return 0;
+        if (used && line[used - 1] == '\r')
+            return 0;
+        line[used++] = c;
+    }
+    return 0;
+}
+
+static int storeHttpRead(store_http_t *http, void *output, int capacity)
+{
+    unsigned char *dst = (unsigned char *)output;
+    int want, got;
+    if (!http || !http->tls || !output || capacity <= 0 || http->finished)
+        return 0;
+    if (!http->chunked) {
+        if (!http->remaining) {
+            http->finished = 1;
+            return 0;
+        }
+        want = capacity;
+        if (want > (int)http->remaining)
+            want = http->remaining;
+        got = storeHttpRawRead(http, dst, want);
+        if (got <= 0)
+            return -1;
+        http->remaining -= got;
+        http->received += got;
+        return got;
+    }
+
+    if (http->needChunkCRLF) {
+        char crlf[2];
+        if (!storeHttpRawExact(http, crlf, 2) ||
+            crlf[0] != '\r' || crlf[1] != '\n')
+            return -1;
+        http->needChunkCRLF = 0;
+    }
+    if (!http->remaining) {
+        char line[STORE_MAX_CHUNK_LINE];
+        unsigned int size = 0;
+        int i, digits = 0;
+        if (!storeHttpReadLine(http, line, sizeof(line)))
+            return -1;
+        {
+            char *extension = strchr(line, ';');
+            if (extension) {
+                char *p;
+                *extension++ = '\0';
+                for (p = extension; *p; p++)
+                    if ((unsigned char)*p < 0x20 || (unsigned char)*p > 0x7e)
+                        return -1;
+            }
+        }
+        for (i = 0; line[i]; i++) {
+            unsigned int nibble;
+            char c = line[i];
+            if (c >= '0' && c <= '9')
+                nibble = (unsigned int)(c - '0');
+            else if (c >= 'a' && c <= 'f')
+                nibble = (unsigned int)(c - 'a' + 10);
+            else if (c >= 'A' && c <= 'F')
+                nibble = (unsigned int)(c - 'A' + 10);
+            else
+                return -1;
+            if (size > (STORE_MAX_APP - nibble) / 16u)
+                return -1;
+            size = size * 16u + nibble;
+            digits++;
+        }
+        if (!digits || size > STORE_MAX_APP - http->received)
+            return -1;
+        if (!size) {
+            int trailerBytes = 0;
+            char trailer[STORE_MAX_HTTP_LINE];
+            do {
+                if (!storeHttpReadLine(http, trailer, sizeof(trailer)))
+                    return -1;
+                trailerBytes += (int)strlen(trailer) + 2;
+                if (trailerBytes > STORE_MAX_TRAILERS)
+                    return -1;
+            } while (trailer[0]);
+            http->finished = 1;
+            return 0;
+        }
+        http->remaining = size;
+    }
+    want = capacity;
+    if (want > (int)http->remaining)
+        want = http->remaining;
+    got = storeHttpRawRead(http, dst, want);
+    if (got <= 0)
+        return -1;
+    http->remaining -= got;
+    http->received += got;
+    if (!http->remaining)
+        http->needChunkCRLF = 1;
+    return got;
+}
+
+static int storeHttpOpen(const char *uri, store_http_t *http, int *contentLength)
 {
     char req[384], headers[STORE_MAX_HEADER + 1], path[208];
     int used = 0, count;
-    int foundSize = 0;
+    int foundSize = 0, foundTransfer = 0;
     maizo_store_tls_t *s;
-    if (!storeHostValid(storeHost))
-        return NULL;
+    if (!storeHostValid(storeHost) || !http || !contentLength)
+        return 0;
 
     if (!strcmp(storeHost, "raw.githubusercontent.com"))
-        snprintf(path, sizeof(path), "/maizon/MaizoOPLstore/main/site%s", uri);
+        count = snprintf(path, sizeof(path), "/maizon/MaizoOPLstore/main/site%s", uri);
     else if (!strcmp(storeHost, "cdn.jsdelivr.net"))
-        snprintf(path, sizeof(path), "/gh/maizon/MaizoOPLstore@main/site%s", uri);
+        count = snprintf(path, sizeof(path), "/gh/maizon/MaizoOPLstore@main/site%s", uri);
     else
-        snprintf(path, sizeof(path), "%s", uri);
+        count = snprintf(path, sizeof(path), "%s", uri);
+    if (count <= 0 || count >= (int)sizeof(path))
+        return 0;
 
     s = maizoStoreTlsConnect(storeHost, (unsigned short)storePort);
     if (!s)
-        return NULL;
+        return 0;
+    memset(http, 0, sizeof(*http));
+    http->tls = s;
     count = snprintf(req, sizeof(req),
                      "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: MAIZO-PS2/2\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",
                      path, storeHost);
@@ -134,7 +307,9 @@ static maizo_store_tls_t *storeHttpOpen(const char *uri, int *contentLength)
         goto fail;
     while (used < STORE_MAX_HEADER) {
         char byte;
-        if (maizoStoreTlsRead(s, &byte, 1) != 1)
+        if (storeHttpRawRead(http, &byte, 1) != 1)
+            goto fail;
+        if ((unsigned char)byte < 0x20 && byte != '\r' && byte != '\n' && byte != '\t')
             goto fail;
         headers[used++] = byte;
         headers[used] = '\0';
@@ -156,54 +331,80 @@ static maizo_store_tls_t *storeHttpOpen(const char *uri, int *contentLength)
             char *end = strstr(line, "\r\n");
             if (!end)
                 goto fail;
-            if (!strncasecmp(line, "Transfer-Encoding:", 18))
-                goto fail; /* No chunked transfer support. */
+            if (!strncasecmp(line, "Transfer-Encoding:", 18)) {
+                char *p = line + 18;
+                char *valueEnd = end;
+                while (p < valueEnd && (*p == ' ' || *p == '\t'))
+                    p++;
+                while (valueEnd > p && (valueEnd[-1] == ' ' || valueEnd[-1] == '\t'))
+                    valueEnd--;
+                if (foundTransfer || (size_t)(valueEnd - p) != 7 || strncasecmp(p, "chunked", 7))
+                    goto fail;
+                foundTransfer = 1;
+            }
             if (!strncasecmp(line, "Content-Length:", 15)) {
                 char *p = line + 15;
-                char *after;
-                long n;
+                long n = 0;
                 if (foundSize)
                     goto fail;
                 while (*p == ' ' || *p == '\t')
                     p++;
-                n = strtol(p, &after, 10);
-                if (p == after || after != end || n < 1 || n > STORE_MAX_APP)
+                if (p == end)
                     goto fail;
-                *contentLength = n;
+                for (; p < end; p++) {
+                    int digit;
+                    if (*p < '0' || *p > '9')
+                        goto fail;
+                    digit = *p - '0';
+                    if (n > (STORE_MAX_APP - digit) / 10)
+                        goto fail;
+                    n = n * 10 + digit;
+                }
+                if (n < 1 || n > STORE_MAX_APP)
+                    goto fail;
+                *contentLength = (int)n;
                 foundSize = 1;
             }
             line = end + 2;
         }
     }
-    if (!foundSize)
+    if (foundTransfer && foundSize)
         goto fail;
-    return s;
+    if (!foundSize && !foundTransfer)
+        goto fail;
+    http->chunked = foundTransfer;
+    http->remaining = foundTransfer ? 0 : (unsigned int)*contentLength;
+    *contentLength = foundTransfer ? -1 : *contentLength;
+    return 1;
 fail:
     maizoStoreTlsClose(s);
-    return NULL;
+    http->tls = NULL;
+    return 0;
 }
 
 static int storeHttpText(const char *uri, char output[STORE_RX])
 {
+    store_http_t http;
+    unsigned char buf[1024];
     int length, offset = 0;
-    maizo_store_tls_t *s = storeHttpOpen(uri, &length);
-    if (!s)
+    if (!storeHttpOpen(uri, &http, &length))
         return -1;
-    if (length >= STORE_RX) {
-        maizoStoreTlsClose(s);
-        return -1;
-    }
-    while (offset < length) {
-        int got = maizoStoreTlsRead(s, output + offset, length - offset);
-        if (got <= 0) {
-            maizoStoreTlsClose(s);
+    while (1) {
+        int got = storeHttpRead(&http, buf, sizeof(buf));
+        if (got < 0 || offset + got >= STORE_RX) {
+            maizoStoreTlsClose(http.tls);
             return -1;
         }
+        if (!got)
+            break;
+        memcpy(output + offset, buf, got);
         offset += got;
     }
-    maizoStoreTlsClose(s);
-    output[length] = '\0';
-    return length;
+    maizoStoreTlsClose(http.tls);
+    if (length >= 0 && offset != length)
+        return -1;
+    output[offset] = '\0';
+    return offset;
 }
 
 /* Remote metadata can mark an ID available, but ONLY if it matches the
@@ -289,13 +490,15 @@ static void storeDraw(int selected, int downloading)
     maizoDrawBrand();
     maizoDrawPanel(26, 78, 588, height - 133, 0);
     fntRenderString(gTheme->fonts[0], 42, 89, ALIGN_NONE, 560, 29,
-                    "MAIZO STORE  /  HOMEBREWS", MAIZO_BRIGHT);
+                    _l(_STR_MAIZO_STORE_TITLE), MAIZO_BRIGHT);
     fntRenderString(gTheme->fonts[0], 42, 119, ALIGN_NONE, 552, 22,
                     storeStatus, MAIZO_MUTED);
     if (downloading) {
         char progress[100];
-        snprintf(progress, sizeof(progress), "Baixando %u / %u KB - VOLTAR cancela",
-                 storeProgressBytes / 1024, storeProgressTotal / 1024);
+        int back = gSelectButton == KEY_CIRCLE ? KEY_CROSS : KEY_CIRCLE;
+        snprintf(progress, sizeof(progress), _l(_STR_MAIZO_STORE_DOWNLOADING),
+                 storeProgressBytes / 1024, storeProgressTotal / 1024,
+                 _l(back == KEY_CIRCLE ? _STR_CIRCLE : _STR_CROSS));
         maizoDrawPanel(42, 174, 556, 110, 1);
         fntRenderString(gTheme->fonts[0], 52, 196, ALIGN_NONE, 520, 30,
                         progress, MAIZO_TEXT);
@@ -317,8 +520,9 @@ static void storeDraw(int selected, int downloading)
             int y = 151 + (i - first) * 49;
             if (i == selected)
                 rmDrawRect(36, y, 566, 53, MAIZO_CARD);
-            snprintf(status, sizeof(status), "%s", storeInstalledMask[i] ? "INSTALADO" : storeOnline[i] ? "DISPONIVEL" :
-                                                                                                          "OFFLINE");
+            snprintf(status, sizeof(status), "%s", storeInstalledMask[i] ? _l(_STR_MAIZO_STORE_INSTALLED) :
+                                                   storeOnline[i] ? _l(_STR_MAIZO_STORE_AVAILABLE) :
+                                                                    _l(_STR_MAIZO_STORE_OFFLINE));
             fntRenderString(gTheme->fonts[0], 46, y + 4, ALIGN_NONE, 380, 24,
                             app->title, i == selected ? MAIZO_BRIGHT : MAIZO_TEXT);
             fntRenderString(gTheme->fonts[0], 46, y + 27, ALIGN_NONE, 410, 19,
@@ -335,10 +539,19 @@ static void storeDraw(int selected, int downloading)
                             credit, MAIZO_MUTED);
         }
     }
-    fntRenderString(gTheme->fonts[0], 320, height - 37, ALIGN_CENTER, 618, 26,
-                    downloading ? "VOLTAR: cancelar download" :
-                                  "A instalar  L1/R1 paginas  TRIANGULO servidor  QUADRADO atualizar  B voltar",
-                    MAIZO_MUTED);
+    {
+        char controls[192];
+        if (downloading)
+            snprintf(controls, sizeof(controls), "%s: %s", _l(_STR_CANCEL),
+                     _l((gSelectButton == KEY_CIRCLE ? KEY_CROSS : KEY_CIRCLE) == KEY_CIRCLE ?
+                        _STR_CIRCLE : _STR_CROSS));
+        else
+            snprintf(controls, sizeof(controls), _l(_STR_MAIZO_STORE_INSTALL),
+                     _l(gSelectButton == KEY_CIRCLE ? _STR_CIRCLE : _STR_CROSS),
+                     _l(gSelectButton == KEY_CIRCLE ? _STR_CROSS : _STR_CIRCLE));
+        fntRenderString(gTheme->fonts[0], 320, height - 37, ALIGN_CENTER, 618, 26,
+                        controls, MAIZO_MUTED);
+    }
     guiDrawControllerNotification();
     rmEndFrame();
 }
@@ -350,7 +563,7 @@ static int storeDownload(int index)
     unsigned char buf[4096];
     char directory[128], path[148], tmp[148], backup[148], configPath[148], uri[96], hex[65];
     int expected = 0, fd = -1, total = 0, ok = 0, wasInstalled, movedOld = 0;
-    maizo_store_tls_t *s;
+    store_http_t http;
     int firstBytes = 0;
     unsigned char signature[4];
     iox_stat_t st;
@@ -360,13 +573,15 @@ static int storeDownload(int index)
     }
     snprintf(uri, sizeof(uri), "/v1/apps/%s.elf", app->id);
     guiRenderTextScreen("MAIZO Store: preparando download verificado...");
-    s = storeHttpOpen(uri, &expected);
-    if (!s || expected != app->bytes) {
-        if (s)
-            maizoStoreTlsClose(s);
+    memset(&http, 0, sizeof(http));
+    if (!storeHttpOpen(uri, &http, &expected) ||
+        (expected >= 0 && (unsigned int)expected != app->bytes)) {
+        if (http.tls)
+            maizoStoreTlsClose(http.tls);
         guiMsgBox("Arquivo remoto indisponivel ou tamanho inesperado.", 0, NULL);
         return 0;
     }
+    expected = app->bytes;
 
     snprintf(directory, sizeof(directory), "mass0:/APPS/%s", app->id);
     snprintf(path, sizeof(path), "%s/BOOT.ELF", directory);
@@ -378,7 +593,7 @@ static int storeDownload(int index)
     fileXioRemove(tmp);
     fd = fileXioOpen(tmp, O_WRONLY | O_CREAT | O_EXCL, 0666);
     if (fd < 0) {
-        maizoStoreTlsClose(s);
+        maizoStoreTlsClose(http.tls);
         guiMsgBox("USB mass0 indisponivel ou sem espaco/gravadacao.", 0, NULL);
         return 0;
     }
@@ -390,7 +605,7 @@ static int storeDownload(int index)
         int got, off = 0;
         if (left > (int)sizeof(buf))
             left = sizeof(buf);
-        got = maizoStoreTlsRead(s, buf, left);
+        got = storeHttpRead(&http, buf, left);
         if (got <= 0)
             break;
         /* TCP is a stream: the ELF signature may span multiple packets. */
@@ -414,8 +629,13 @@ static int storeDownload(int index)
                 break;
         }
     }
+    if (total == expected) {
+        unsigned char extra;
+        if (storeHttpRead(&http, &extra, 1) != 0)
+            total = -1;
+    }
     fileXioClose(fd);
-    maizoStoreTlsClose(s);
+    maizoStoreTlsClose(http.tls);
     maizo_sha256_final(&sha, hex);
     if (firstBytes != 4 || memcmp(signature, "\177ELF", 4) ||
         total != expected || strcmp(hex, app->hash)) {
@@ -423,7 +643,7 @@ static int storeDownload(int index)
         guiMsgBox("Cancelado, incompleto ou SHA-256 divergente. Nada foi instalado.", 0, NULL);
         return 0;
     }
-    wasInstalled = storeInstalled(index);
+    wasInstalled = fileXioGetStat(path, &st) >= 0;
     /* If interrupted during an earlier update, never destroy the previous
      * backup automatically. The file manager can restore it explicitly. */
     if (fileXioGetStat(backup, &st) >= 0) {
@@ -456,8 +676,10 @@ static int storeDownload(int index)
                            app->title);
         int out = fileXioOpen(configPath, O_WRONLY | O_CREAT | O_EXCL, 0666);
         if (out >= 0) {
-            ok = fileXioWrite(out, metadata, len) == len;
-            fileXioClose(out);
+            int wrote = len > 0 && len < (int)sizeof(metadata) &&
+                        storeWriteExact(out, metadata, len);
+            int closed = fileXioClose(out);
+            ok = wrote && closed >= 0;
             if (!ok)
                 fileXioRemove(configPath);
         }

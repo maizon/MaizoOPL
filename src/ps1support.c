@@ -13,6 +13,9 @@
 #include "include/hddsupport.h"
 #include "include/textures.h"
 #include "include/ioman.h"
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #define PS1_MAX_GAMES      256
 #define PS1_MAX_NAME       128
@@ -34,6 +37,78 @@ static ps1_game_t *ps1Games;
 static ps1_game_t *ps1GamesTail;
 static int ps1Count;
 static int ps1ForceRefresh = 1;
+
+static unsigned int ps1Le16(const unsigned char *p)
+{
+    return p[0] | ((unsigned int)p[1] << 8);
+}
+
+static unsigned int ps1Le32(const unsigned char *p)
+{
+    return ps1Le16(p) | (ps1Le16(p + 2) << 16);
+}
+
+static int ps1ReadExact(int fd, void *buffer, unsigned int length)
+{
+    unsigned char *output = (unsigned char *)buffer;
+    unsigned int offset = 0;
+    while (offset < length) {
+        int got = read(fd, output + offset, length - offset);
+        if (got <= 0)
+            return 0;
+        offset += (unsigned int)got;
+    }
+    return 1;
+}
+
+static int ps1ElfHeaderOK(const unsigned char *image, unsigned int size)
+{
+    unsigned int phoff, phentsize, phnum;
+    if (!image || size < 52 || memcmp(image, "\177ELF", 4) ||
+        image[4] != 1 || image[5] != 1 || image[6] != 1 ||
+        ps1Le16(image + 16) != 2 || ps1Le16(image + 18) != 8 ||
+        ps1Le32(image + 20) != 1 || ps1Le16(image + 40) != 52)
+        return 0;
+    phoff = ps1Le32(image + 28);
+    phentsize = ps1Le16(image + 42);
+    phnum = ps1Le16(image + 44);
+    return phentsize >= 32 && phnum && phoff <= size &&
+           phnum <= (size - phoff) / phentsize;
+}
+
+int ps1RuntimeStatus(char *output, int capacity)
+{
+    int unit, ready = 0, used = 0;
+    if (!output || capacity < 2)
+        return -1;
+    output[0] = 0;
+    for (unit = 0; unit < 5; unit++) {
+        char elfPath[64], pakPath[64], line[96];
+        struct stat st;
+        unsigned char header[52];
+        int elfOK = 0, pakOK = 0, fd, n;
+        snprintf(elfPath, sizeof(elfPath), "mass%d:POPS/POPSTARTER.ELF", unit);
+        snprintf(pakPath, sizeof(pakPath), "mass%d:POPS/POPS_IOX.PAK", unit);
+        fd = open(elfPath, O_RDONLY);
+        if (fd >= 0) {
+            elfOK = fstat(fd, &st) == 0 && st.st_size >= sizeof(header) &&
+                    st.st_size <= 8 * 1024 * 1024 && ps1ReadExact(fd, header, sizeof(header)) &&
+                    ps1ElfHeaderOK(header, (unsigned int)st.st_size);
+            close(fd);
+        }
+        pakOK = stat(pakPath, &st) == 0 && st.st_size > 0;
+        if (elfOK && pakOK)
+            ready++;
+        n = snprintf(line, sizeof(line), "mass%d: %s%s\n", unit,
+                     elfOK ? "POPSTARTER OK" : "POPSTARTER ausente/invalido",
+                     pakOK ? " / POPS_IOX.PAK OK" : " / POPS_IOX.PAK ausente");
+        if (n < 0 || n >= (int)sizeof(line) || used + n >= capacity)
+            break;
+        memcpy(output + used, line, n + 1);
+        used += n;
+    }
+    return ready;
+}
 
 static void ps1Clear(void)
 {
@@ -269,8 +344,7 @@ static void ps1Launch(item_list_t *list, int id, config_set_t *configSet)
         total += n;
     }
     close(fd);
-    if (total != size || image[0] != 0x7F || image[1] != 'E' ||
-        image[2] != 'L' || image[3] != 'F') {
+    if (total != size || !ps1ElfHeaderOK(image, (unsigned int)size)) {
         free(image);
         guiMsgBox("PS1: POPSTARTER.ELF nao e um ELF valido.", 0, NULL);
         return;

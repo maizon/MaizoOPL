@@ -708,3 +708,46 @@ gui_strings:
   string: PS1 Games
 - label: PS1MODE
   string: PS1 Games Start Mode
+
+- label: MAIZO_PS1_SETUP
+  string: PS1 / POPStarter Setup
+- label: MAIZO_PS1_RUNTIME_HINT
+  string: Place POPSTARTER.ELF and POPS_IOX.PAK in massN:/POPS/.
+- label: MAIZO_PS1_CHECK_RUNTIMES
+  string: Check USB runtimes
+- label: MAIZO_FILE_MANAGER
+  string: Open file manager
+- label: MAIZO_OPL_STORAGE
+  string: Configure OPL storage
+- label: MAIZO_COPY_SELECTION
+  string: Copy selection
+- label: MAIZO_PASTE_FOLDER
+  string: Paste into this folder
+- label: MAIZO_MOVE_CUT
+  string: Move / cut
+- label: MAIZO_NEW_FOLDER
+  string: New folder
+- label: MAIZO_DELETE
+  string: Delete
+- label: MAIZO_DETAILS
+  string: Details
+- label: MAIZO_OPEN_WLAUNCHELF
+  string: Open installed wLaunchELF
+- label: MAIZO_REFRESH_FILES
+  string: Refresh files
+- label: MAIZO_EXPORT_PSU
+  string: Export save as PSU to other panel
+- label: MAIZO_IMPORT_PSU
+  string: Import PSU from other panel
+- label: MAIZO_STORE_TITLE
+  string: MAIZO STORE / HOMEBREWS
+- label: MAIZO_STORE_INSTALLED
+  string: INSTALLED
+- label: MAIZO_STORE_AVAILABLE
+  string: AVAILABLE
+- label: MAIZO_STORE_OFFLINE
+  string: OFFLINE
+- label: MAIZO_STORE_DOWNLOADING
+  string: Downloading %u / %u KB - %s cancels
+- label: MAIZO_STORE_INSTALL
+  string: '%s install  L1/R1 pages  TRIANGLE server  SQUARE refresh  %s back'

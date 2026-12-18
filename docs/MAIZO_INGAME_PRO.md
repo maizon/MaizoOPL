@@ -20,13 +20,17 @@ RiptOPL/RIPPS2/ORBIT are credited for the low-level GS transfer technique.
   original restore, and GSM FIELD_fix (distinct from true Deflicker).
   Edits affect the active session while GSM interception is running.
   The units are device/GSM display parameters, NOT guaranteed arbitrary
-  pixel-perfect percentages or resampling.
+  pixel-perfect percentages or resampling. SAVE EXIT can return the selected
+  bounded profile to OPL, which persists it for the next launch of that game.
 - **Controles:** status/instructions only in this first version. Do not
   change PadEmu's IOP HID modules while a game is running without a safe IPC.
-- **Jogo e Cheats:** instructions/status only. Existing PS2RD cheats are
-  enabled at launch as configured; on/off individual live cheats are NOT
-  wired into the engine by this implementation. Existing IGS shortcut still
-  works on IGS-enabled builds, not automatically on all builds.
+- **Jogo e Cheats:** individual live toggles are available only when the
+  bounded RAW catalog and PS2RD hook were accepted before launch. The live
+  path supports up to eight groups and 48 simple writes; unsupported or
+  oversized codes stay on the legacy pause/resume path. It changes a mask
+  while paused and never reads ZIPs or writes new cheat code during play.
+  Existing IGS screenshot remains separate and only exists in IGS builds;
+  there is no screenshot action in this menu.
 - **Sistema:** resume, exit to existing IGR path, power off (two presses).
 
 The menu is **disabled by default** because PS2 games can use GS modes and
@@ -47,9 +51,9 @@ the handler refuses to draw and falls back to the original IGR reset.
 - A crash or wrong video mode can still occur; use per-game IGR Mode 6
   to disable hooks in an incompatible title and disable this feature
   globally if needed.
-- **Not implemented yet:** universal Deflicker, arbitrary stretch, saved
-  in-game presets across boots, live remapping/reconnection, live cheat
-  toggling, and screenshot from the menu itself. No false success reports.
+- **Not implemented yet:** universal Deflicker, arbitrary stretch, live
+  remapping/reconnection, and screenshot from the menu itself. No false
+  success reports.
 - This work cannot claim universal or 90% compatibility without test
   results from actual PS2 hardware.
 

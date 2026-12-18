@@ -68,7 +68,10 @@ o ELF separado pode não funcionar sem eles.
 ## Limites técnicos
 
 A compilação/testes automatizados não confirmam sucesso no hardware.
-A implementação recebe HTTP/1.1 com Content-Length, não suporta chunked
-nem HTTP redirects arbitrários. Se a hospedagem mudar o comportamento HTTP
+A implementação recebe HTTP/1.1 com Content-Length ou `Transfer-Encoding:
+chunked`, com limite de 12 MiB, leitura em fluxo, terminação e trailers
+limitados. Transfer-Encoding combinado com Content-Length é recusado. HTTP
+redirects continuam desativados; a Store só usa os hosts configurados e os
+caminhos conhecidos. Se a hospedagem mudar o comportamento HTTP
 ou cadeia de certificados, a loja mostrará erro em vez de instalar
 executáveis não validados. Não há promessa de 99% sem validação física.

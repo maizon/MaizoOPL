@@ -602,11 +602,14 @@ static int maizo_scan_start(void)
     return 1;
 }
 
-static int maizo_scan_connect(u8 index)
+static int maizo_connect_address(const u8 *addr)
 {
-    int pad;
-    if (!(bt_dev.status & DS34BT_STATE_USB_CONFIGURED) ||
-        index >= maizo_scan_count || maizo_scan_state != 3)
+    int pad, nonzero = 0, i;
+    if (!(bt_dev.status & DS34BT_STATE_USB_CONFIGURED) || !addr)
+        return 0;
+    for (i = 0; i < 6; i++)
+        nonzero |= addr[i];
+    if (!nonzero)
         return 0;
     for (pad = 0; pad < MAX_PADS; pad++) {
         if (ds34pad[pad].enabled && !pad_status_check(DS34BT_STATE_RUNNING, pad) &&
@@ -616,8 +619,8 @@ static int maizo_scan_connect(u8 index)
     if (pad == MAX_PADS)
         return 0;
     ds34pad_clear(pad);
-    mips_memcpy(ds34pad[pad].bdaddr, maizo_scan_addr[index], 6);
-    mips_memcpy(maizo_pair_target, maizo_scan_addr[index], 6);
+    mips_memcpy(ds34pad[pad].bdaddr, addr, 6);
+    mips_memcpy(maizo_pair_target, addr, 6);
     maizo_pair_target_valid = 1;
     hci_cmd_buf[0] = HCI_OCF_CREATE_CONNECTION;
     hci_cmd_buf[1] = HCI_OGF_LINK_CNTRL;
@@ -636,6 +639,13 @@ static int maizo_scan_connect(u8 index)
         return 0;
     }
     return 1;
+}
+
+static int maizo_scan_connect(u8 index)
+{
+    if (index >= maizo_scan_count || maizo_scan_state != 3)
+        return 0;
+    return maizo_connect_address(maizo_scan_addr[index]);
 }
 
 static void HCI_event_task(int result, int bytes)
@@ -1856,6 +1866,7 @@ static int rpc_buf[64] __attribute((aligned(16)));
 #define DS34BT_PAIR_GET    14
 #define DS34BT_PAD_TYPE    15
 #define DS34BT_PAIR_SET    16
+#define DS34BT_CONNECT_ADDR 17
 #define DS34BT_BIND_RPC_ID 0x18E3878F
 
 void rpc_thread(void *data)
@@ -1952,6 +1963,12 @@ void *rpc_sf(int cmd, void *data, int size)
                 }
                 pair[0] = 1;
             }
+            break;
+        }
+        case DS34BT_CONNECT_ADDR: {
+            u8 address[6];
+            mips_memcpy(address, data, sizeof(address));
+            *(u8 *)data = maizo_connect_address(address);
             break;
         }
         default:
