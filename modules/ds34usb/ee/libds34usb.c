@@ -26,19 +26,23 @@ static u8 rpcbuf[64] __attribute__((aligned(64)));
 static int rpc_lock = -1;
 static u8 ds34usb_inited;
 
+/* SifExecModuleBuffer() returning only means the IRX became resident; it
+ * does not guarantee that the IOP RPC thread has registered its server yet.
+ * nopdelay() does not yield to that thread, so a tight retry loop can exhaust
+ * all attempts before the server gets CPU time. Give the IOP a scheduling
+ * window and keep retrying for a bounded 100 ms. */
 static int bind_client(SifRpcClientData_t *client)
 {
     int tries;
-    client->server = NULL;
-    for (tries = 0; tries < 16; tries++) {
-        if (SifBindRpc(client, DS34USB_BIND_RPC_ID, 0) < 0) {
-            nopdelay();
-            continue;
-        }
-        if (client->server)
+
+    memset(client, 0, sizeof(*client));
+    for (tries = 0; tries < 100; tries++) {
+        if (SifBindRpc(client, DS34USB_BIND_RPC_ID, 0) >= 0 && client->server)
             return 1;
-        nopdelay();
+
+        DelayThread(1000);
     }
+
     return 0;
 }
 
