@@ -1,5 +1,4 @@
 #include "include/maizo_filemgr.h"
-#include "include/ps1support.h"
 /* MAIZO v1.0 release validation: keep UI sources on clang-format 12. */
 #include "include/cheatconfig.h"
 /*
@@ -9,6 +8,7 @@
  */
 
 #include "include/opl.h"
+#include "include/ps1support.h"
 #include "include/gui.h"
 #include "include/renderman.h"
 #include "include/maizo_oled.h"
