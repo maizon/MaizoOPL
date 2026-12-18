@@ -40,7 +40,9 @@ static int bind_client(SifRpcClientData_t *client)
         if (SifBindRpc(client, DS34USB_BIND_RPC_ID, 0) >= 0 && client->server)
             return 1;
 
-        DelayThread(1000);
+        /* EE SDK does not export DelayThread; keep a bounded CPU delay. */
+        for (volatile int delay = 0; delay < 64; ++delay)
+            nopdelay();
     }
 
     return 0;
