@@ -1,4 +1,5 @@
 #include <kernel.h>
+#include <delaythread.h>
 #include <sifrpc.h>
 #include <string.h>
 
@@ -27,10 +28,9 @@ static int rpc_lock = -1;
 static u8 ds34usb_inited;
 
 /* SifExecModuleBuffer() returning only means the IRX became resident; it
- * does not guarantee that the IOP RPC thread has registered its server yet.
- * nopdelay() does not yield to that thread, so a tight retry loop can exhaust
- * all attempts before the server gets CPU time. Give the IOP a scheduling
- * window and keep retrying for a bounded 100 ms. */
+ * does not guarantee that the IOP RPC server has registered yet. Use the EE
+ * PS2SDK DelayThread() implementation (declared by delaythread.h), rather
+ * than a CPU busy-loop, between bounded bind attempts. */
 static int bind_client(SifRpcClientData_t *client)
 {
     int tries;
@@ -40,9 +40,7 @@ static int bind_client(SifRpcClientData_t *client)
         if (SifBindRpc(client, DS34USB_BIND_RPC_ID, 0) >= 0 && client->server)
             return 1;
 
-        /* EE SDK does not export DelayThread; keep a bounded CPU delay. */
-        for (volatile int delay = 0; delay < 64; ++delay)
-            nopdelay();
+        DelayThread(1000);
     }
 
     return 0;
