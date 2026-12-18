@@ -460,7 +460,12 @@ void sysReset(int modload_mask)
             ds34bt_init()) {
             char savedPair[MAIZO_BT_PAIR_HEX_SIZE];
             unsigned char pair[MAIZO_BT_PAIR_SIZE];
-            if (configGetStrCopy(configGetByType(CONFIG_OPL), MAIZO_BT_PAIR_CONFIG_KEY,
+            config_set_t *oplConfig = configGetByType(CONFIG_OPL);
+
+            /* Configuration may not be available during recovery/reset paths.
+             * Bluetooth pairing is optional; never dereference a missing set. */
+            if (oplConfig &&
+                configGetStrCopy(oplConfig, MAIZO_BT_PAIR_CONFIG_KEY,
                                  savedPair, sizeof(savedPair)) &&
                 maizoBtPairDecode(savedPair, pair))
                 ds34bt_set_pair_key(pair);

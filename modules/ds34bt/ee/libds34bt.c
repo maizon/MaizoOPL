@@ -32,17 +32,26 @@ static u8 ds34bt_inited = 0;
 
 int ds34bt_init()
 {
+    int attempt;
+
+    ds34bt_inited = 0;
     ds34bt.server = NULL;
 
-    do {
-        if (SifBindRpc(&ds34bt, DS34BT_BIND_RPC_ID, 0) < 0)
-            return 0;
-
+    /*
+     * Bluetooth is optional for the OPL menu. An absent, incompatible, or
+     * late IOP RPC server must never hold the whole frontend in an endless
+     * SIF bind loop (including normal ELF/homebrew launch paths).
+     */
+    for (attempt = 0; attempt < 1200; attempt++) {
+        if (SifBindRpc(&ds34bt, DS34BT_BIND_RPC_ID, 0) >= 0 && ds34bt.server)
+            break;
         nopdelay();
-    } while (!ds34bt.server);
+    }
+
+    if (!ds34bt.server)
+        return 0;
 
     ds34bt_inited = 1;
-
     return 1;
 }
 
