@@ -38,6 +38,7 @@ static int zip64Extra(maizo_zip_read read_at, void *ctx, uint32_t offset,
                       uint32_t *uncompressed, uint32_t *compressed,
                       uint32_t *localOffset, uint32_t *disk)
 {
+    (void)disk; /* disk number must read as zero; validated in-body */
     uint32_t end = offset + length;
     int found = 0;
     if (end < offset)
@@ -61,15 +62,15 @@ static int zip64Extra(maizo_zip_read read_at, void *ctx, uint32_t offset,
             return 0;
         found = 1;
         cursor = offset;
-#define ZIP64_READ_U32(bit, target) \
-        do { \
-            if (needed & (bit)) { \
-                if ((uint32_t)fieldLength < cursor - offset + 8 || \
-                    !read_at(ctx, cursor, value, 8) || !u64le32(value, (target))) \
-                    return 0; \
-                cursor += 8; \
-            } \
-        } while (0)
+#define ZIP64_READ_U32(bit, target)                                           \
+    do {                                                                      \
+        if (needed & (bit)) {                                                 \
+            if ((uint32_t)fieldLength < cursor - offset + 8 ||                \
+                !read_at(ctx, cursor, value, 8) || !u64le32(value, (target))) \
+                return 0;                                                     \
+            cursor += 8;                                                      \
+        }                                                                     \
+    } while (0)
         ZIP64_READ_U32(1u, uncompressed);
         ZIP64_READ_U32(2u, compressed);
         ZIP64_READ_U32(4u, localOffset);
@@ -503,10 +504,15 @@ int maizoCheatZipFind(maizo_zip_read read_at, void *ctx, uint32_t size, const ch
             zip64Needed |= 8u;
         else if (diskStart != 0)
             goto done;
-        if (zip64Needed && !zip64Extra(read_at, ctx, central + n, extraLength,
-                                       zip64Needed, &uncompressed, &compressed,
-                                       &offset, &diskStart))
-            goto done;
+        {
+            uint32_t disk32 = diskStart;
+            if (zip64Needed && !zip64Extra(read_at, ctx, central + n, extraLength,
+                                           zip64Needed, &uncompressed, &compressed,
+                                           &offset, &disk32))
+                goto done;
+            if (zip64Needed & 8u)
+                diskStart = 0;
+        }
         central += advance;
         const char *ext = strrchr(name, '.');
         if (!ext || (strcasecmp(ext, ".txt") && strcasecmp(ext, ".cht")))

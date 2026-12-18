@@ -1,8 +1,4 @@
-Warning: truncated output (original token count: 31659)
-Total output lines: 3270
-
 #include "include/maizo_filemgr.h"
-#include "include/ps1support.h"
 /* MAIZO v1.0 release validation: keep UI sources on clang-format 12. */
 #include "include/cheatconfig.h"
 /*
@@ -954,36 +950,7 @@ void guiShowStorageConfig(void)
 
 void guiShowPS1Config(void)
 {
-    struct UIItem dialog[] = {
-        {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {_l(_STR_MAIZO_PS1_SETUP), _STR_MAIZO_PS1_SETUP}}},
-        {UI_SPLITTER},
-        {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {_l(_STR_MAIZO_PS1_RUNTIME_HINT), _STR_MAIZO_PS1_RUNTIME_HINT}}},
-        {UI_BREAK},
-        {UI_BUTTON, 601, 1, 1, -1, 0, 0, {.label = {_l(_STR_MAIZO_PS1_CHECK_RUNTIMES), _STR_MAIZO_PS1_CHECK_RUNTIMES}}},
-        {UI_BREAK},
-        {UI_BUTTON, 602, 1, 1, -1, 0, 0, {.label = {_l(_STR_MAIZO_FILE_MANAGER), _STR_MAIZO_FILE_MANAGER}}},
-        {UI_BREAK},
-        {UI_BUTTON, 603, 1, 1, -1, 0, 0, {.label = {_l(_STR_MAIZO_OPL_STORAGE), _STR_MAIZO_OPL_STORAGE}}},
-        {UI_BREAK},
-        {UI_OK, 0, 1, 1, -1, 0, 0, {.label = {NULL, _STR_OK}}},
-        {UI_TERMINATOR}};
-    int result;
-    do {
-        result = diaExecuteDialog(dialog, -1, 1, NULL);
-        if (result == 601) {
-            char status[512];
-            int ready = ps1RuntimeStatus(status, sizeof(status));
-            if (ready < 0)
-                guiMsgBox("Nao foi possivel verificar os runtimes PS1.", 0, NULL);
-            else if (ready == 0)
-                guiMsgBox("Nenhum par valido encontrado. Copie seus arquivos licenciados para massN:/POPS/.", 0, NULL);
-            else
-                guiMsgBox(status, 0, NULL);
-        } else if (result == 602)
-            maizoFileManagerOpen();
-        else if (result == 603)
-            guiShowStorageConfig();
-    } while (result == 601 || result == 602 || result == 603);
+    guiShowStorageConfig();
 }
 
 static int guiUIUpdater(int modified)
@@ -1547,7 +1514,209 @@ void guiShowControllerConfig(void)
     const char *selectButtons[] = {_l(_STR_CIRCLE), _l(_STR_CROSS), NULL};
     const char *sensitivity[] = {_l(_STR_LOW), _l(_STR_MEDIUM), _l(_STR_HIGH), NULL};
 
-    diaSetEnum(dia…1659 tokens truncated…rmDrawPixmap(logo, screenWidth >> 1, gTheme->usedHeight >> 1, ALIGN_CENTER, logo->Width, logo->Height, SCALING_RATIO, mycolor);
+    diaSetEnum(diaControllerConfig, UICFG_SCROLL, scrollSpeeds);
+    diaSetEnum(diaControllerConfig, CFG_SELECTBUTTON, selectButtons);
+    diaSetEnum(diaControllerConfig, CFG_XSENSITIVITY, sensitivity);
+    diaSetEnum(diaControllerConfig, CFG_YSENSITIVITY, sensitivity);
+
+    diaSetInt(diaControllerConfig, UICFG_SCROLL, gScrollSpeed);
+    diaSetInt(diaControllerConfig, CFG_SELECTBUTTON, gSelectButton == KEY_CIRCLE ? 0 : 1);
+    diaSetInt(diaControllerConfig, CFG_XSENSITIVITY, gXSensitivity);
+    diaSetInt(diaControllerConfig, CFG_YSENSITIVITY, gYSensitivity);
+
+#ifdef PADEMU
+    diaSetVisible(diaControllerConfig, PADEMU_GLOBAL_BUTTON, thmGetGuiValue() != 0);
+    diaSetVisible(diaControllerConfig, MAIZO_MAPPING_BUTTON, thmGetGuiValue() != 0);
+#endif
+    int result = diaExecuteDialog(diaControllerConfig, -1, 1, NULL);
+    if (result) {
+        diaGetInt(diaControllerConfig, UICFG_SCROLL, &gScrollSpeed);
+        diaGetInt(diaControllerConfig, CFG_XSENSITIVITY, &gXSensitivity);
+        diaGetInt(diaControllerConfig, CFG_YSENSITIVITY, &gYSensitivity);
+
+        if (diaGetInt(diaControllerConfig, CFG_SELECTBUTTON, &value))
+            gSelectButton = value == 0 ? KEY_CIRCLE : KEY_CROSS;
+        else
+            gSelectButton = KEY_CIRCLE;
+#ifdef PADEMU
+        if (result == PADEMU_GLOBAL_BUTTON) {
+            guiGameShowPadEmuConfig(1);
+        } else if (result == MAIZO_MAPPING_BUTTON) {
+            maizoShowMapping();
+        }
+#endif
+        applyConfig(-1, -1, 1);
+        saveConfig(CONFIG_OPL, 0);
+    }
+}
+
+int guiShowKeyboard(char *value, int maxLength)
+{
+    char tmp[maxLength];
+    strncpy(tmp, value, maxLength);
+
+    int result = diaShowKeyb(tmp, maxLength, 0, NULL);
+    if (result) {
+        strncpy(value, tmp, maxLength);
+        value[maxLength - 1] = '\0';
+    }
+
+    return result;
+}
+
+int guiGetOpCompleted(int opid)
+{
+    return gCompletedOps > opid;
+}
+
+int guiDeferUpdate(struct gui_update_t *op)
+{
+    WaitSema(gSemaId);
+
+    struct gui_update_list_t *up = (struct gui_update_list_t *)malloc(sizeof(struct gui_update_list_t));
+    up->item = op;
+    up->next = NULL;
+
+    if (!gUpdateList) {
+        gUpdateList = up;
+        gUpdateEnd = gUpdateList;
+    } else {
+        gUpdateEnd->next = up;
+        gUpdateEnd = up;
+    }
+
+    SignalSema(gSemaId);
+
+    return gScheduledOps++;
+}
+
+static void guiHandleOp(struct gui_update_t *item)
+{
+    submenu_list_t *result = NULL;
+
+    switch (item->type) {
+        case GUI_INIT_DONE:
+            gInitComplete = 1;
+            break;
+
+        case GUI_OP_ADD_MENU:
+            menuAppendItem(item->menu.menu);
+            break;
+
+        case GUI_OP_APPEND_MENU:
+            result = submenuAppendItem(item->menu.subMenu, item->submenu.icon_id, item->submenu.text, item->submenu.id, item->submenu.text_id);
+            if (!item->menu.menu->submenu) { // first subitem in list
+                item->menu.menu->submenu = result;
+                if (!item->submenu.selected) {
+                    item->menu.menu->current = result;
+                    item->menu.menu->pagestart = result;
+                }
+            }
+            if (item->submenu.selected) { // remember last played game feature
+                item->menu.menu->current = result;
+                item->menu.menu->pagestart = result;
+                item->menu.menu->remindLast = 1;
+
+                // Last Played Auto Start
+                if ((gAutoStartLastPlayed) && !(KeyPressedOnce))
+                    DisableCron = 0; // Release Auto Start Last Played counter
+            }
+
+            break;
+
+        case GUI_OP_SELECT_MENU:
+            menuSetSelectedItem(item->menu.menu);
+            screenHandler = &screenHandlers[GUI_SCREEN_MAIN];
+            break;
+
+        case GUI_OP_CLEAR_SUBMENU:
+            submenuDestroy(item->menu.subMenu);
+            item->menu.menu->submenu = NULL;
+            item->menu.menu->current = NULL;
+            item->menu.menu->pagestart = NULL;
+            break;
+
+        case GUI_OP_SORT:
+            submenuSort(item->menu.subMenu);
+            item->menu.menu->submenu = *item->menu.subMenu;
+
+            if (!item->menu.menu->remindLast)
+                item->menu.menu->current = item->menu.menu->submenu;
+
+            item->menu.menu->pagestart = item->menu.menu->current;
+            break;
+
+        case GUI_OP_ADD_HINT:
+            // append the hint list in the menu item
+            menuAddHint(item->menu.menu, item->hint.text_id, item->hint.icon_id);
+            break;
+
+        default:
+            LOG("GUI: ??? (%d)\n", item->type);
+    }
+}
+
+static void guiHandleDeferredOps(void)
+{
+
+    WaitSema(gSemaId);
+    while (gUpdateList) {
+
+        guiHandleOp(gUpdateList->item);
+
+        struct gui_update_list_t *td = gUpdateList;
+        gUpdateList = gUpdateList->next;
+
+        free(td);
+
+        gCompletedOps++;
+    }
+    SignalSema(gSemaId);
+
+    gUpdateEnd = NULL;
+}
+
+void guiExecDeferredOps(void)
+{
+    // Clears deferred operations list by executing them.
+    guiHandleDeferredOps();
+}
+
+static void guiDrawBusy(int alpha)
+{
+    if (gTheme->loadingIcon) {
+        GSTEXTURE *texture = thmGetTexture(LOAD0_ICON + (guiFrameId >> 1) % gTheme->loadingIconCount);
+        if (texture && texture->Mem) {
+            u64 mycolor = GS_SETREG_RGBA(0x80, 0x80, 0x80, alpha);
+            rmDrawPixmap(texture, gTheme->loadingIcon->posX, gTheme->loadingIcon->posY, gTheme->loadingIcon->aligned, gTheme->loadingIcon->width, gTheme->loadingIcon->height, gTheme->loadingIcon->scaled, mycolor);
+        }
+    }
+}
+
+static void guiRenderGreeting(int alpha)
+{
+    u64 mycolor;
+    if (thmGetGuiValue() == 0) {
+        rmDrawRect(0, 0, screenWidth, screenHeight, MAIZO_BLACK);
+        mycolor = GS_SETREG_RGBA(245, 246, 248, alpha);
+        fntRenderString(gTheme->fonts[0], screenWidth >> 1, (gTheme->usedHeight >> 1) - 45,
+                        ALIGN_CENTER, 340, 46, "MAIZO", mycolor);
+        mycolor = GS_SETREG_RGBA(89, 165, 255, alpha);
+        fntRenderString(gTheme->fonts[0], screenWidth >> 1, (gTheme->usedHeight >> 1) + 4,
+                        ALIGN_CENTER, 320, 28, "SUPREME", mycolor);
+        mycolor = GS_SETREG_RGBA(160, 164, 174, alpha);
+        fntRenderString(gTheme->fonts[0], screenWidth >> 1, (gTheme->usedHeight >> 1) + 45,
+                        ALIGN_CENTER, 420, 28,
+                        gInitComplete ? "Pronto" : "Preparando biblioteca...", mycolor);
+        return;
+    }
+    mycolor = GS_SETREG_RGBA(0x1C, 0x1C, 0x1C, alpha);
+    rmDrawRect(0, 0, screenWidth, screenHeight, mycolor);
+
+    GSTEXTURE *logo = thmGetTexture(LOGO_PICTURE);
+    if (logo) {
+        mycolor = GS_SETREG_RGBA(0x80, 0x80, 0x80, alpha);
+        rmDrawPixmap(logo, screenWidth >> 1, gTheme->usedHeight >> 1, ALIGN_CENTER, logo->Width, logo->Height, SCALING_RATIO, mycolor);
     }
 }
 

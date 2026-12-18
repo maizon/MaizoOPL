@@ -1863,11 +1863,11 @@ static int rpc_buf[64] __attribute((aligned(16)));
 #define DS34BT_SCAN_GET     12
 #define DS34BT_SCAN_CONNECT 13
 
-#define DS34BT_PAIR_GET    14
-#define DS34BT_PAD_TYPE    15
-#define DS34BT_PAIR_SET    16
+#define DS34BT_PAIR_GET     14
+#define DS34BT_PAD_TYPE     15
+#define DS34BT_PAIR_SET     16
 #define DS34BT_CONNECT_ADDR 17
-#define DS34BT_BIND_RPC_ID 0x18E3878F
+#define DS34BT_BIND_RPC_ID  0x18E3878F
 
 void rpc_thread(void *data)
 {

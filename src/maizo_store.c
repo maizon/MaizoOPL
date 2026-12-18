@@ -27,12 +27,12 @@
 #include <arpa/inet.h>
 #include <strings.h>
 
-#define STORE_RX         16384
-#define STORE_MAX_HEADER 4096
-#define STORE_MAX_APP    (12 * 1024 * 1024)
+#define STORE_RX             16384
+#define STORE_MAX_HEADER     4096
+#define STORE_MAX_APP        (12 * 1024 * 1024)
 #define STORE_MAX_CHUNK_LINE 32
-#define STORE_MAX_HTTP_LINE 256
-#define STORE_MAX_TRAILERS 1024
+#define STORE_MAX_HTTP_LINE  256
+#define STORE_MAX_TRAILERS   1024
 typedef struct
 {
     maizo_store_tls_t *tls;
@@ -520,9 +520,8 @@ static void storeDraw(int selected, int downloading)
             int y = 151 + (i - first) * 49;
             if (i == selected)
                 rmDrawRect(36, y, 566, 53, MAIZO_CARD);
-            snprintf(status, sizeof(status), "%s", storeInstalledMask[i] ? _l(_STR_MAIZO_STORE_INSTALLED) :
-                                                   storeOnline[i] ? _l(_STR_MAIZO_STORE_AVAILABLE) :
-                                                                    _l(_STR_MAIZO_STORE_OFFLINE));
+            snprintf(status, sizeof(status), "%s", storeInstalledMask[i] ? _l(_STR_MAIZO_STORE_INSTALLED) : storeOnline[i] ? _l(_STR_MAIZO_STORE_AVAILABLE) :
+                                                                                                                             _l(_STR_MAIZO_STORE_OFFLINE));
             fntRenderString(gTheme->fonts[0], 46, y + 4, ALIGN_NONE, 380, 24,
                             app->title, i == selected ? MAIZO_BRIGHT : MAIZO_TEXT);
             fntRenderString(gTheme->fonts[0], 46, y + 27, ALIGN_NONE, 410, 19,
@@ -544,7 +543,8 @@ static void storeDraw(int selected, int downloading)
         if (downloading)
             snprintf(controls, sizeof(controls), "%s: %s", _l(_STR_CANCEL),
                      _l((gSelectButton == KEY_CIRCLE ? KEY_CROSS : KEY_CIRCLE) == KEY_CIRCLE ?
-                        _STR_CIRCLE : _STR_CROSS));
+                            _STR_CIRCLE :
+                            _STR_CROSS));
         else
             snprintf(controls, sizeof(controls), _l(_STR_MAIZO_STORE_INSTALL),
                      _l(gSelectButton == KEY_CIRCLE ? _STR_CIRCLE : _STR_CROSS),
