@@ -1,4 +1,5 @@
 #include "include/maizo_filemgr.h"
+#include "include/ps1support.h"
 /* MAIZO v1.0 release validation: keep UI sources on clang-format 12. */
 #include "include/cheatconfig.h"
 /*
@@ -950,7 +951,36 @@ void guiShowStorageConfig(void)
 
 void guiShowPS1Config(void)
 {
-    guiShowStorageConfig();
+    struct UIItem dialog[] = {
+        {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {_l(_STR_MAIZO_PS1_SETUP), _STR_MAIZO_PS1_SETUP}}},
+        {UI_SPLITTER},
+        {UI_LABEL, 0, 1, 1, -1, 0, 0, {.label = {_l(_STR_MAIZO_PS1_RUNTIME_HINT), _STR_MAIZO_PS1_RUNTIME_HINT}}},
+        {UI_BREAK},
+        {UI_BUTTON, 601, 1, 1, -1, 0, 0, {.label = {_l(_STR_MAIZO_PS1_CHECK_RUNTIMES), _STR_MAIZO_PS1_CHECK_RUNTIMES}}},
+        {UI_BREAK},
+        {UI_BUTTON, 602, 1, 1, -1, 0, 0, {.label = {_l(_STR_MAIZO_FILE_MANAGER), _STR_MAIZO_FILE_MANAGER}}},
+        {UI_BREAK},
+        {UI_BUTTON, 603, 1, 1, -1, 0, 0, {.label = {_l(_STR_MAIZO_OPL_STORAGE), _STR_MAIZO_OPL_STORAGE}}},
+        {UI_BREAK},
+        {UI_OK, 0, 1, 1, -1, 0, 0, {.label = {NULL, _STR_OK}}},
+        {UI_TERMINATOR}};
+    int result;
+    do {
+        result = diaExecuteDialog(dialog, -1, 1, NULL);
+        if (result == 601) {
+            char status[512];
+            int ready = ps1RuntimeStatus(status, sizeof(status));
+            if (ready < 0)
+                guiMsgBox("Nao foi possivel verificar os runtimes PS1.", 0, NULL);
+            else if (ready == 0)
+                guiMsgBox("Nenhum par valido encontrado. Copie seus arquivos licenciados para massN:/POPS/.", 0, NULL);
+            else
+                guiMsgBox(status, 0, NULL);
+        } else if (result == 602)
+            maizoFileManagerOpen();
+        else if (result == 603)
+            guiShowStorageConfig();
+    } while (result == 601 || result == 602 || result == 603);
 }
 
 static int guiUIUpdater(int modified)
